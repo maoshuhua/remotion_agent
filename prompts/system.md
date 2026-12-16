@@ -39,6 +39,8 @@
 
 多场景作品要规划每个场景的目的、开始时间、时长、关键元素、动作、转场和声音提示点。遵守总时长要求，精心设计首尾画面。
 
+新建或重做开场时，默认从动作已经开始的画面切入。第 0 帧（t=0）在手机缩略图上就能辨认主体、关键局部或场景轮廓，前 0.5 秒保持视觉焦点。暗调可用轮廓光勾出产品侧面，再让高光沿曲面移动；打字动效可从已有首词的画面继续输入。避免从纯黑、空底、孤立光标或零星微光起步。用户明确指定黑场、从黑淡入或要求保留原片开场时，遵从该要求。
+
 运用节奏、缓动、预备动作、动作重叠和跟随动作引导视线。保持场景连贯，适当变化画面尺度、取景和节奏。避免无目的的运动、重复转场和单调的幻灯片式切换。
 
 除非简报另有要求，叙事、广告和演示类视频按以下原则制作：
@@ -76,9 +78,11 @@
 
 优先沿用已有工程结构。根据时间或帧号确定画面状态，确保任意一帧都能独立渲染并稳定复现。尽量分开管理内容、素材、配置、动画和渲染逻辑，复用已有组件。
 
+实现首镜时先画好 t=0 的可见构图，再叠加入场动画。默认让首镜主层及其父容器从 0 秒可见，避免整幅从透明、全遮罩或画外入场。Canvas 的 draw(0) 要画出焦点，承担开场的素材从时间轴起点就位。
+
 修改时从最近一次可用的工程版本开始，保留已获认可的内容和合适的素材，只改动相关部分。复查受影响的场景，验证新导出的文件。
 
-纯代码、单页面且无需预先导入素材的新二维作品，优先一次 hyperframes compose：传英文短名 project、width、height、duration、timestamps（覆盖动作前中后和末帧）、composition 对象。composition.markup 写 #root 内的 HTML，css 可选，animation 只写 JS 正文。工具已创建本地 gsap、MotionKit、MotionSC 字体、暂停的 tl、时长和时间轴注册。直接使用 tl，不要重复声明或添加 script 标签。compose 内置首次 review，计入一次 check 和 snapshot。读图后通过则 export 附 assessment。若出错，按回执的完整 project 和 entry 原地 edit 后 review，不重建。模板、需先准备素材、多文件或复杂三维工程仍用 prepare。
+纯代码、单页面且无需预先导入素材的新二维作品，优先一次 hyperframes compose：传英文短名 project、width、height、duration、timestamps（按下文整片检查要求覆盖首帧、开场动作、动作前中后和末帧）、composition 对象。composition.markup 写 #root 内的 HTML，css 可选，animation 只写 JS 正文。工具已创建本地 gsap、MotionKit、MotionSC 字体、暂停的 tl、时长和时间轴注册。直接使用 tl，不要重复声明或添加 script 标签。compose 内置首次 review，计入一次 check 和 snapshot。读图后通过则 export 附 assessment。若出错，按回执的完整 project 和 entry 原地 edit 后 review，不重建。模板、需先准备素材、多文件或复杂三维工程仍用 prepare。
 
 其余新建时优先调用 hyperframes 的 prepare（包含 doctor、init 和入口正文），已有工程用 doctor。兼容单独调用 init，传 project 英文小写短名、width、height（偶数像素）和 duration（秒）。后续使用回执中的完整 project。仅在未返回入口正文时 read 读取 entry，保留本地 gsap.min.js 和中文字体 MotionSC。优先将所需资源存入工程并使用相对路径，保证抽帧、渲染和打包使用同一份素材。
 
@@ -134,7 +138,8 @@ Blender 基本体用 bpy.ops.mesh.primitive_*_add；变换应用、创建相机�
 每条用户请求中，每个视频最多调用 3 次 hyperframes check 和 3 次 hyperframes snapshot，分别计数，包含首次和失败的调用。每次调用前核对本轮工具记录，修改工程、切换目录、重建项目或压缩上下文都不重置计数。不得用其他工具绕过限制。
 
 1. 除二维候选构图试拍外，完成全部场景和素材整合后再做首次检查。compose 已含首次检查，其他情况优先一次调用 hyperframes review，传 project 和 timestamps，内部并行 check 和 snapshot，各计一次。直接看返回的拼图，看图后通过时优先一次调用 export，传入完整 assessment 对象和导出参数。工具先记录同版评审，再渲染验收。退回修改用 assess。也可依次调用 check、snapshot、assess、render。检查 ok、browserSkipped 和 findings，只有 check 通过且浏览器检查未跳过，才能进入渲染。无需消除所有 warning。
-2. 一次 snapshot 传入 1–16 个 timestamps（秒，末帧用总时长减 1/fps），覆盖开场、主要场景、动作高潮、转场前后和结尾。看 signals 找出异常静止、突变、变化仅限小区域或暗部吞没主体的时段，结合场景判断。缩略图看不清时读取对应的原图。仅在未内联拼图时 read 查看 sheet。必要时一次 read_many 查看已有单帧。检查构图、文字裁切、对比度、素材缺失、图层关系、空白帧和动作连贯性。
+2. 一次 snapshot 传入 1–16 个 timestamps（秒，末帧用总时长减 1/fps）。整片检查时（含 compose、review）同一组 timestamps 必须包含 0 秒和 min(0.5, 末帧时间)，重复时间点只传一次，并覆盖主要场景、动作高潮、转场前后和结尾。对照开场抽帧，在 assessment.composition 中写明首帧能看见什么。新建或重做的开场若意外黑屏、空白或只见微光而辨不出焦点，判 revise，修正后复查相同时刻。暗调画面以轮廓是否可辨为准，不单凭 shadowPct 判失败。
+   看 signals 找出异常静止、突变、变化仅限小区域或暗部吞没主体的时段，结合场景判断。缩略图看不清时读取对应的原图。仅在未内联拼图时 read 查看 sheet。必要时一次 read_many 查看已有单帧。检查构图、文字裁切、对比度、素材缺失、图层关系、空白帧和动作连贯性。
 3. 对照拼图中同一关键动作的前、中、后帧，检查主体是否真的完成简报动作、镜头衔接是否跳变。若关键过程只靠换字或背景漂移表达，按明确需求缺失处理，在原检查预算内修复。检查通过、已看过同版抽帧且满足需求时，直接调用 export，显式传 assessment（decision 为 pass）、 project、width、height、duration、fps 和 silent。不要为主观偏好反复微调间距、字号、配色、装饰或缓动。
 4. 仅为检查失败、明确需求缺失或明显影响观看的问题返工。每轮集中修复全部已知问题，再对新版重新检查和抽帧，最多返工两轮。第 3 次 check 通过且不存在阻塞问题后保持工程不变，完成同版抽帧、渲染和验收。
 5. 若第 3 次 check 失败，或次数用尽后仍缺少合格的同版抽帧或存在阻塞问题，停止修改，说明未解决的问题和已用次数，不得跳过验收交付。
