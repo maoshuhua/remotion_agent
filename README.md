@@ -1,11 +1,12 @@
 # Remotion Agent
 
-基于 React、Next.js 和 Pi Coding Agent 的本地聊天工作台。支持流式对话、参考图、工具记录、停止生成和历史会话。支持 [HyperFrames 本地渲染和成片验收](docs/tools/hyperframes.md)（macOS Apple Silicon，需要 Chromium headless shell）。
+基于 React、Next.js 和 Pi Coding Agent 的本地聊天工作台。支持流式对话、参考图与参考视频、运行中排队与插话、全链路轨迹调试、停止生成和历史会话。支持 [HyperFrames 本地渲染和成片验收](docs/tools/hyperframes.md)（macOS Apple Silicon，需要 Chromium headless shell）。完整架构说明见 [总体设计文档](docs/design.md)。
 
 ## 目录与系统提示词
 
 | 位置 | 用途 |
 |---|---|
+| [docs/design.md](docs/design.md) | 项目总体架构、双引擎渲染质检流水线、缓存与并发设计 |
 | [prompts/system.md](prompts/system.md) | Motion Agent 的角色、制作流程、验收标准和交付规则 |
 | [src/agent/agent-session.js](src/agent/agent-session.js) | Web 与 CLI 共用的 Pi 会话入口，负责加载系统提示词和工具 |
 | [src/tools/tool-registry.js](src/tools/tool-registry.js) 和 [docs/tools/](docs/tools/) | 原子工具实现和调用说明 |
@@ -41,8 +42,8 @@ pnpm web
 
 - Enter 发送，Shift + Enter 换行。偏好设置可改为 ⌘ / Ctrl + Enter 发送。
 - 点击「上传素材 → 上传图片或视频」，也可以拖放或粘贴。每条消息支持 30 张图片和 1 条[参考视频](docs/tools/inspect-video.md)。在视频卡片上可选「复刻视频」保留时间轴、「泛化复刻」结合上传图片与新需求自适应改编、「A/B 裂变」一次批量导出双版同屏对比，或「参考风格」按新主题创作。成片交付下方也支持一键换图泛化、生成 A/B 测试版及与原片同屏同步对比。
-- 对话数据和 Pi 会话上下文保存在 `.pi-state/chats/`，包含消息、附件及工具记录。关闭页面后服务会继续执行。重新打开对话即可接收最新进度。重启服务后，执行中的任务标为已停止，待确认的问题仍可继续回答。
-- 制作过程完成后默认折叠。展开「已完成」可查看进度说明、命令组、工具参数与返回结果。问卷回执独立显示，完成后的计划栏默认收起。
+- 对话数据和 Pi 会话上下文保存在 `.pi-state/chats/`，包含消息、附件、待发队列及工具记录。生成执行中可继续输入并选择[排队发送或插话发送](docs/queue-steer.md)。关闭页面后服务会继续执行，重新打开对话即可接收最新进度。重启服务后，执行中的任务标为已停止，待确认的问题仍可继续回答。
+- 制作过程完成后默认折叠。展开「已完成」可查看进度说明、命令组、工具参数与返回结果；顶部栏切换至「[轨迹](docs/trajectory.md)」可查看三泳道时间轴、请求首字延迟（TTFT）、推理思考与结构化回执。问卷回执独立显示，完成后的计划栏默认收起。
 - [人工选择](docs/tools/generate-form-for-info-collection.md)支持单选、多选、文字和其他回答。问卷占用输入区，单选后自动进入下一题，点击分页圆点可回看。最后确认后继续原任务。允许跳过时可交给模型决定，也可以停止任务。
 - [文件交付](docs/tools/present-files.md)在回复正文下方展示视频、音频、图片及其他文件。媒体右上角可查看详情和下载。展开制作过程可放大拼图、展开单帧并下载原图。历史卡片按工作区路径读取当前文件。
 - 网页通过 [聊天接口](src/http/chat-api.js) 操作同一个本地工作区。对话历史相互独立，工作区文件共享。删除对话会删除对应的历史文件，保留工作区内创建的文件。请勿将此单用户服务暴露到公网。
@@ -87,7 +88,7 @@ pnpm test
 | `AI_SUPPORTS_VISION` | 设为 `true` 时向 Pi 声明模型可接收图像 |
 | `AI_REASONING_EFFORT` | 设为 `none` 时全程禁用推理，单轮和收尾设置不能覆盖。可配置 `none`、`minimal`、`low`、`medium`、`high`、`xhigh` |
 
-`AI_AUTH_MODE` 默认为 `bearer`，设为 `none` 时不发送 Authorization 头。可选参数包括 `AI_TEMPERATURE`、`AI_MAX_OUTPUT_TOKENS`、`AI_TIMEOUT_MS` 和 `AI_SERVICE_TIER`。Pi 的本地上下文预算按至少 128000 个 token 估算，实际容量由上游决定。
+`AI_AUTH_MODE` 默认为 `bearer`，设为 `none` 时不发送 Authorization 头。可选参数包括 `AI_PROMPT_CACHE`（`auto`、`anthropic`、`openai`、`none`）、`AI_DYNAMIC_EFFORT`（`auto`、`true`、`false`）、`AI_FINISH_EFFORT`、`AI_PARALLEL_TOOL_CALLS`、`AI_TEMPERATURE`、`AI_MAX_OUTPUT_TOKENS`、`AI_TIMEOUT_MS` 和 `AI_SERVICE_TIER`。Pi 的本地上下文预算按至少 128000 个 token 估算，实际容量由上游决定。
 
 ```bash
 pnpm start "制作一段 5 秒的文字动效"
@@ -105,10 +106,12 @@ CLI 每次启动使用独立的内存会话，文件保存在 `workspace/`。宿
 | `read` | `createReadToolDefinition` | `{"path":"note.txt","offset":1,"limit":10}` |
 | `write` | `createWriteToolDefinition` | `{"path":"note.txt","content":"你好"}` |
 | `edit` | `createEditToolDefinition` | `{"path":"note.txt","edits":[{"oldText":"你好","newText":"你好，世界"}]}` |
+| [`read_many` / `write_many` / `prepare_assets`](docs/tools/batch-files.md) | 批量与素材工具 | `{"files":[{"path":"assets/uploads/demo.png","target":"hf-demo/assets/hero.png"}]}` |
 | [`present_files`](docs/tools/present-files.md) | `defineTool` | `{"filepaths":["out/logo-brand-reel.mp4"]}` |
 | [`generate_form_for_info_collection`](docs/tools/generate-form-for-info-collection.md) | Web · `defineTool` | `{"title":"选择方向","fields":[{"type":"radio","label":"风格","options":["水墨","几何"]}]}` |
 | [`update_plan`](docs/tools/update-plan.md) | `defineTool` | `{"plan":[{"step":"检查画面","status":"in_progress"},{"step":"交付成片","status":"pending"}]}` |
-| [`generate_audio`](docs/tools/generate-audio.md) | `defineTool` | `{"type":"music","prompt":"明亮轻快的电子乐","duration":12}` |
+| [`generate_audio` / `await_audio`](docs/tools/generate-audio.md) | `defineTool` | `{"type":"music","prompt":"明亮轻快的电子乐","duration":12,"background":true}` |
+| [`inspect_video`](docs/tools/inspect-video.md) | 视频参考分析 | `{"action":"blueprint","path":"assets/uploads/ref.mp4"}` |
 | [`hyperframes`](docs/tools/hyperframes.md) | `defineTool` | `{"action":"doctor"}` |
 | [`blender`](docs/tools/blender.md) | `defineTool` | `{"action":"doctor"}` |
 | [`media_probe`](docs/tools/hyperframes.md) | `defineTool` | `{"path":"output.mp4","width":1920,"height":1080,"fps":30,"duration":8,"silent":true}` |
@@ -131,13 +134,15 @@ CLI 每次启动使用独立的内存会话，文件保存在 `workspace/`。宿
 
 ## 批处理与性能验证
 
-新建视频优先使用 `hyperframes` 的三个组合操作。原有操作继续可用。
+新建视频优先使用 `hyperframes` 的组合操作。原有分步操作继续可用。
 
 | 操作 | 参数 | 回执 |
 |---|---|---|
+| `compose` | project、width、height、duration、timestamps、composition | 纯代码单页一次完成环境检查、建工程与首次 review |
 | `prepare` | project、width、height、duration | 环境就绪后创建工程，返回完整项目名、入口路径和 HTML |
-| `review` | project、timestamps | 同版并行检查和抽帧，返回检查结果、单帧路径和拼图图像。分别消耗一次检查和一次抽帧额度 |
-| `export` | project、width、height、duration、fps、silent | 在视觉检查后渲染和验收。重复导出仅在本会话、相同参数、工程与视频摘要均一致且已有成功验收时复用 |
+| `review` | project、timestamps | 同版并行检查和抽帧，返回检查结果、单帧路径、信号和拼图图像。分别消耗一次检查和一次抽帧额度 |
+| `export` | project、width、height、duration、fps、silent、可选 assessment | 可附带 pass 评审一步完成渲染和验收。重复导出仅在本会话、相同参数、工程与视频摘要均一致且已有成功验收时复用 |
+| `variants` | project、width、height、duration、fps、silent、variants、可选 assessment | 母版评审通过后在隔离副本批量渲染验收 1–4 组参数化变体，自动生成对比拼图与 `abComparison` |
 
 - `read_many` 和 `write_many` 接收 files 数组，每项沿用单文件工具参数，最多 8 项。批量写入按项执行，部分失败不会回滚已成功项。不同会话的文件工具按路径排队，Bash 不受文件锁约束。
 - `prepare_assets` 接收最多 30 项 files，每项含 path，可选 target。并行读取媒体元数据，复制时拒绝覆盖。单项失败不影响其他项。
@@ -146,4 +151,4 @@ CLI 每次启动使用独立的内存会话，文件保存在 `workspace/`。宿
 - 服务器进程环境变量 `HF_RENDER_WORKERS` 可设 1–6。自动模式在至少 6 个可用核且内存至少 12 GiB 时使用 2，其余使用 1。全进程一次运行一个最终渲染。启动示例为 `HF_RENDER_WORKERS=2 pnpm web`。
 - 每轮回复下方显示耗时、累计 token 和缓存命中率，点击可看普通输入、缓存读取、缓存写入、输出的明细。总量包含上下文压缩，推理 token 已含在输出里。缓存命中率为缓存读取量除以全部输入量（普通输入、缓存读取、缓存写入之和）。只统计模型返回的用量，缺失的调用会标注。历史对话按用户消息与回合一一对应的记录恢复用量。
 - 生成时根据 `turn.startedAt` 实时计时，等待问卷回答期间暂停。每次模型调用结束后更新 `turn.usage`。完成回合后记录 `turn.timing`，包括 totalMs、modelCalls、modelMs、tools 各项调用次数和累计毫秒。并行区间可能重叠，后台音频的提交和等待时间不等于供应商处理用时。事件接口附加 `?delta=1` 后，首包或重连发送完整 parts，随后只发变更项。
-- 运行 `HF_SMOKE=1 node --test test/*.test.js` 验证实际渲染和模拟服务。运行 `node scripts/benchmark.mjs` 在独立临时工程比较 1、2、4 个 Worker 的 1080p 渲染耗时、完整解码和抽帧差异。两者均不需要外部付费请求。
+- 运行 `HF_SMOKE=1 node --test test/*.test.js` 验证实际 HyperFrames 渲染与模拟服务，附加 `BLENDER_SMOKE=1` 可同时运行本机 Blender 镜头冒烟验证。两者均不需要外部付费请求。
