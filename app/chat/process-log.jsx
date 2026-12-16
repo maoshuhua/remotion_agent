@@ -1,0 +1,136 @@
+import { useState } from 'react';
+import {
+  ChevronRight, CircleAlert, Film, ListChecks, LoaderCircle, Music, PackageCheck,
+  ScanEye, SquareTerminal, Wrench,
+} from 'lucide-react';
+import { formTool } from '../../src/shared/info-form';
+import Delivery from './delivery';
+import { toolName } from './turn-view';
+
+const labels = {
+  bash: '执行命令', read: '读取文件', read_many: '批量读取文件', write: '写入文件',
+  write_many: '批量写入文件', edit: '修改文件', prepare_assets: '准备素材', hf_assets: '查找素材',
+  [formTool]: '收集信息', update_plan: '更新计划', media_probe: '视频验收',
+  present_files: '交付文件', activate_skill: '加载技能', generate_audio: '生成音频',
+  await_audio: '获取音频', motion_generate_bgm: '生成背景音乐',
+};
+const motion = {
+  prepare: '准备动效工程', doctor: '检查渲染环境', init: '创建动效工程', check: '检查工程',
+  snapshot: '抽取关键帧', review: '检查画面', render: '渲染视频', export: '导出视频',
+};
+const sounds = { music: '配乐', speech: '配音', sfx: '音效', ambience: '环境音', mixed: '混合音轨' };
+const icons = {
+  hyperframes: Film, media_probe: ScanEye, present_files: PackageCheck, update_plan: ListChecks,
+  generate_audio: Music, await_audio: Music, motion_generate_bgm: Music, activate_skill: Wrench,
+};
+
+function label(part) {
+  const name = toolName(part);
+  const args = part.args || {};
+  if (name === 'hyperframes') return Object.hasOwn(motion, args.action) ? motion[args.action] : 'HyperFrames';
+  if (name === 'generate_audio') {
+    const type = Object.hasOwn(sounds, args.type) ? sounds[args.type] : '音频';
+    if (args.background) return part.status === 'done' ? type + '任务已提交' : '提交' + type + '任务';
+    return part.status === 'done' ? type + '生成完成' : '生成' + type;
+  }
+  if (name === 'activate_skill') return (part.status === 'done' ? '已加载技能 · ' : '加载技能 · ') + args.name;
+  if (name === 'present_files' && part.files?.length) {
+    const count = part.files.filter(f => f.status === 'success').length;
+    return count === part.files.length ? `已交付 ${count} 个文件` : `已交付 ${count}/${part.files.length} 个文件`;
+  }
+  if (part.plan?.length) return '更新计划 · 完成 ' + part.plan.filter(p => p.status === 'completed').length + '/' + part.plan.length;
+  return Object.hasOwn(labels, name) ? labels[name] : name;
+}
+
+// Mount large command payloads and preview images only when requested.
+function Fold({ title, icon: Icon, openByDefault = false, className = '', children }) {
+  const [open, setOpen] = useState(openByDefault);
+  return (
+    <div className={'logFold ' + className}>
+      <button className="logToggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {Icon && <Icon />}
+        {title}
+        <ChevronRight className="chev" />
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
+function Status({ parts }) {
+  if (parts.some(p => p.status === 'running')) return <LoaderCircle className="spin" aria-label="进行中" />;
+  if (parts.some(p => p.status === 'stopped')) return <small>已停止</small>;
+  if (parts.some(p => p.status === 'error')) return <small className="warn"><CircleAlert />失败</small>;
+  if (parts.some(p => p.audio?.warning)) return <small className="warn">有提示</small>;
+}
+
+function ToolPayload({ part }) {
+  return (
+    <div className="logPayload">
+      <strong>{part.name} · 输入</strong>
+      <pre>{JSON.stringify(part.args || {}, null, 2)}</pre>
+      {part.output && <><strong>返回结果</strong><pre>{part.output}</pre></>}
+    </div>
+  );
+}
+
+function toolDetail(part, nested) {
+  const args = part.args || {};
+  if (nested) {
+    if (typeof args.path === 'string') return args.path.split('/').pop();
+    if (typeof args.command === 'string') return args.command;
+    if (Array.isArray(args.files)) return args.files.length + ' 个文件';
+  }
+  if (args.width && args.height) {
+    return [args.width + ' × ' + args.height, args.duration && args.duration + ' 秒'].filter(Boolean).join(' · ');
+  }
+  if (part.audio?.durationMs) return (part.audio.durationMs / 1000).toFixed(1) + ' 秒';
+}
+
+function Tool({ part, nested, delivered, preview }) {
+  const detail = toolDetail(part, nested);
+  const images = part.files?.filter(f => f.preview === 'image' && !delivered?.has(f.path));
+  return (
+    <>
+      <Fold icon={!nested && icons[part.name]} title={<>
+        <span>{label(part)}</span>
+        {!!detail && <span className="logHint" title={String(detail)}>{detail}</span>}
+        <Status parts={[part]} />
+      </>}>
+        <ToolPayload part={part} />
+      </Fold>
+      {part.name !== 'present_files' && !!images?.length && <Delivery files={images} preview={preview} />}
+    </>
+  );
+}
+
+function Commands({ row }) {
+  const parts = row.runs.flat();
+  const verb = parts.some(p => p.status === 'running') ? '正在执行' : '已执行';
+  return (
+    <Fold icon={SquareTerminal} title={<><span>{verb} {row.count} 条命令</span><Status parts={parts} /></>}>
+      <div className="logBranch">
+        {row.runs.map(run => run.length === 1 ?
+          <Tool key={run[0].id} part={run[0]} nested /> :
+          <Fold key={run[0].id} title={<><span>{label(run[0])} × {run.length}</span><Status parts={run} /></>}>
+            <div className="logBranch">{run.map(p => <Tool key={p.id} part={p} nested />)}</div>
+          </Fold>
+        )}
+      </div>
+    </Fold>
+  );
+}
+
+export default function ProcessLog({ section, delivered, preview, Text }) {
+  const { status, rows } = section;
+  const title = { running: '进行中', error: '执行中断', stopped: '已停止' }[status] || '已完成';
+  return (
+    <Fold key={status} title={title} openByDefault={status !== 'done'} className="processLog">
+      <div className="logRows">
+        {rows.map((row, i) => row.type === 'text' ? <Text key={i} text={row.text} />
+          : row.type === 'commands' ? <Commands key={row.id} row={row} />
+          : <Tool key={row.id} part={row} delivered={delivered} preview={preview} />)}
+      </div>
+    </Fold>
+  );
+}

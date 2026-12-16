@@ -1,0 +1,153 @@
+dialog {
+  padding: 0;
+  border: 1px solid var(--line);
+  color: var(--text);
+  max-width: min(94vw, 455px);
+  width: 100%;
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: var(--shade);
+  max-height: 85dvh;
+}
+dialog::backdrop {
+  background: #17192c48;
+  backdrop-filter: blur(3px);
+}
+dialog.wide {
+  max-width: min(94vw, 900px);
+}
+dialog .preview {
+  display: block;
+  max-height: 66dvh;
+  max-width: 100%;
+  margin: auto;
+  object-fit: contain;
+}
+dialog section {
+  padding: 20px 22px;
+}
+dialog header,
+dialog label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+dialog header {
+  margin-bottom: 15px;
+}
+dialog header h2 {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+dialog h2 {
+  font-size: 17px;
+  margin: 0;
+  font-weight: 610;
+}
+dialog p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  color: var(--sub);
+  line-height: 1.75;
+}
+dialog label {
+  padding: 12px 0;
+  border-top: 1px solid var(--hair);
+  font-size: 14px;
+}
+dialog select,
+.field {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px;
+  background: var(--paper);
+  font-size: 13px;
+}
+.field {
+  width: 100%;
+  padding: 10px 13px;
+  font-size: 15px;
+  outline: none;
+}
+.field:focus {
+  border-color: var(--violet);
+}
+.row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 11px;
+  margin-top: 22px;
+}
+.row button {
+  border-radius: 9px;
+  padding: 7px 17px;
+}
+.row button:hover {
+  background: var(--hover);
+}
+.row button.primary {
+  background: #754bf1;
+  color: #fff;
+}
+.row button.red {
+  background: #d84444;
+}
+.fileList {
+  max-height: 45dvh;
+  overflow: auto;
+  margin: 10px 0;
+}
+.fileList > button,
+.fileList > a {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  color: var(--text);
+  text-decoration: none;
+  padding: 11px;
+  border-radius: 9px;
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.fileList svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+  width: 16px;
+}
+.folderName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--side);
+  color: var(--sub);
+  padding: 9px;
+  border-radius: 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fileEmpty,
+.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--muted);
+  padding: 47px 0;
+}
+.fileEmpty svg {
+  width: 32px;
+  height: 32px;
+}
+.explain {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 12px 0 0;
+}
+.loading {
+  flex: 1;
+}

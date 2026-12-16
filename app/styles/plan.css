@@ -1,0 +1,116 @@
+.planPanel {
+  --plan-bg: var(--side);
+  --plan-border: var(--line);
+  --plan-divider: var(--hair);
+  --plan-heading: var(--sub);
+  --plan-done: #777b87;
+  background: var(--plan-bg);
+  border: 1px solid var(--plan-border);
+  border-radius: 16px;
+  padding: 0 15px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--plan-heading);
+}
+:root[data-theme='dark'] .planPanel {
+  --plan-bg: #1b1b1b;
+  --plan-border: #323232;
+  --plan-divider: #282828;
+  --plan-heading: #c1c1c1;
+  --plan-done: #878787;
+}
+.planHeader,
+.planToggle,
+.planExit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.planToggle {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  gap: 6px;
+  white-space: nowrap;
+}
+.planPanel button:hover {
+  color: var(--text);
+}
+.planPanel svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+}
+.planExit {
+  gap: 4px;
+  opacity: 0.87;
+  flex: none;
+}
+.planToggle .planChevron {
+  width: 14px;
+  margin-left: -3px;
+  transition: transform 0.16s;
+}
+.planToggle[aria-expanded='false'] .planChevron {
+  transform: rotate(-90deg);
+}
+.planSummary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sub);
+}
+.planBody {
+  position: relative;
+  border-top: 1px solid var(--plan-divider);
+  max-height: min(32dvh, 258px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px 0 3px;
+}
+.planBody p {
+  margin: 6px 2px 3px;
+  overflow-wrap: anywhere;
+}
+.planBody ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.planBody li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 36px;
+  line-height: 20px;
+  padding: 8px 1px;
+  overflow-wrap: anywhere;
+}
+.planBody li svg {
+  margin: 3px 4px 0 0;
+  width: 14px;
+  height: 14px;
+}
+.planBody li span:first-of-type {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.planBody li[data-status='completed'] {
+  color: var(--plan-done);
+}
+.planBody li[data-status='in_progress'] {
+  color: var(--text);
+  font-weight: 550;
+}
+.planBody li[data-status='in_progress'] svg {
+  color: var(--violet);
+}
+@media (max-height: 560px) {
+  .planBody {
+    max-height: 18dvh;
+  }
+  .composerBlock:has(.planPanel) textarea {
+    max-height: 14dvh;
+  }
+}

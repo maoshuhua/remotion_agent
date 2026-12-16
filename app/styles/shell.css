@@ -1,0 +1,257 @@
+.shell {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  --bar: 252px;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  width: var(--bar);
+  flex: none;
+  background: var(--side);
+  border-right: 1px solid var(--hair);
+  padding: 0 15px;
+  position: relative;
+  z-index: 8;
+}
+.brand,
+.top {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.brand {
+  padding: 0 1px 0 5px;
+  gap: 9px;
+  font-weight: 660;
+  font-size: 18px;
+  letter-spacing: -0.6px;
+  white-space: nowrap;
+}
+.brand > img {
+  width: 31px;
+}
+.brand .icon {
+  margin-left: auto;
+  color: var(--muted);
+}
+.brand .icon svg {
+  width: 17px;
+}
+nav {
+  padding-top: 11px;
+  display: grid;
+  gap: 5px;
+}
+nav button,
+.help {
+  border-radius: 11px;
+  height: 43px;
+  justify-content: flex-start;
+  padding: 0 13px;
+  gap: 11px;
+  font-weight: 500;
+  color: var(--sub);
+}
+nav button.new {
+  background: var(--pale);
+  color: var(--violet);
+  font-weight: 600;
+}
+.new svg:last-child {
+  margin-left: auto;
+  width: 16px;
+}
+.new:hover {
+  background: color-mix(in srgb, var(--pale), var(--violet) 8%);
+}
+nav .search:hover,
+.help:hover,
+.historyRow:hover {
+  background: var(--hover);
+}
+kbd {
+  color: var(--muted);
+  font:
+    12px/1.6 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+}
+.search kbd {
+  margin-left: auto;
+  font-size: 12px;
+}
+.sideTitle {
+  padding: 25px 13px 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.noHistory {
+  padding: 5px 13px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.history {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding-bottom: 106px;
+  scrollbar-width: thin;
+}
+.historyRow {
+  display: flex;
+  align-items: center;
+  position: relative;
+  border-radius: 9px;
+  margin: 2px 0;
+}
+.historyRow.active {
+  background: var(--hover);
+}
+.chatLink {
+  min-width: 0;
+  height: 39px;
+  flex: 1;
+  justify-content: flex-start;
+  padding: 0 2px 0 12px;
+  gap: 9px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.chatLink span,
+.fileList span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.chatLink svg {
+  width: 15px;
+  color: var(--muted);
+}
+.active .chatLink,
+.active .chatLink svg {
+  color: var(--violet);
+  font-weight: 550;
+}
+.historyRow > .icon {
+  opacity: 0;
+  margin-right: 3px;
+  width: 27px;
+  height: 27px;
+}
+.historyRow:hover > .icon,
+.historyRow:focus-within > .icon,
+.historyRow.active > .icon {
+  opacity: 1;
+}
+.historyRow > .icon:hover {
+  background: var(--paper) !important;
+}
+.help {
+  margin: 4px 0 10px;
+  font-size: 13px;
+}
+.help svg {
+  width: 17px;
+}
+.profile {
+  border-top: 1px solid var(--line);
+  padding: 18px 4px 21px 7px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.profile .avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(125deg, #dedaff, #eedfff 66%, #fedada);
+  display: grid;
+  place-items: center;
+}
+.avatar img {
+  width: 22px;
+}
+.profile strong {
+  font-size: 13.5px;
+  font-weight: 560;
+}
+.profile small {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 11px;
+  gap: 5px;
+  margin-top: 1px;
+}
+.profile i {
+  background: #f7a646;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+}
+.profile i.online {
+  background: #32b789;
+}
+.profile .icon {
+  margin-left: auto;
+}
+main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+}
+.top {
+  padding: 0 26px 0 25px;
+  gap: 5px;
+  z-index: 4;
+  height: 68px;
+}
+.modelBox {
+  position: relative;
+}
+.model {
+  padding: 6px 10px;
+  gap: 8px;
+  font-weight: 560;
+  letter-spacing: -0.2px;
+  font-size: 15px;
+  border-radius: 9px;
+}
+.model svg {
+  width: 15px;
+  color: var(--muted);
+}
+.filesBtn {
+  font-size: 13px;
+  gap: 7px;
+  color: var(--sub);
+  padding: 7px 9px;
+  border-radius: 9px;
+}
+.filesBtn svg {
+  width: 17px;
+}
+.top .toggle {
+  display: none;
+}
+.collapsed aside {
+  display: none;
+}
+.collapsed .toggle {
+  display: flex;
+}
+.stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  min-height: 0;
+}

@@ -1,0 +1,69 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动效实验室 · 8 组提示词对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#0e1219;color:#eef2fa;max-width:1560px;padding:36px 4%;font:15px/1.7 system-ui,sans-serif}
+header,section,.bar,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,b,a{color:#88e6ca}small{font-weight:600;letter-spacing:2px}a{text-decoration:none}a:hover{text-decoration:underline}
+button,select{font:inherit;color:inherit;border:1px solid #344052;background:#161d28;padding:7px 14px;border-radius:7px;cursor:pointer}button:hover,button.on{color:#10211d;background:#88e6ca}
+h1{font-size:clamp(24px,3.5vw,40px);margin:4px 0 16px}h2{margin:0;font-size:22px}
+nav{justify-content:flex-start;border-block:1px solid #303a48;padding:16px 0;margin-bottom:24px}nav button{font-size:14px}
+section{margin:16px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}video{width:100%;background:black;display:block;aspect-ratio:16/9;cursor:pointer}
+article{min-width:0}.bar{margin:10px 0}#seek{flex:1;accent-color:#82e7cc}p,summary,span{color:#acb9cb}p{margin:6px 0 12px}summary{cursor:pointer}details{border-top:1px solid #303a48;padding:12px 0}img{max-width:100%}#warning{color:#f4b981}#note{font-size:17px;color:#e1e8f2}#analysis{padding:15px 0}.links{display:flex;gap:16px;flex-wrap:wrap}
+@media(max-width:780px){.grid{grid-template-columns:1fr}nav{gap:5px}button,select,nav button{padding:4px 8px;font-size:13px}body{padding-top:16px}.bar{font-size:13px}}
+</style>
+<header><div><small>DEEPSEEK FLASH　 /　 2026.12.16</small><h1>同一简报，两版动效</h1></div><a href="AB.mp4">播放交付版合集　03:44 ↗</a></header>
+<nav></nav>
+<section><h2 id="heading"></h2><select id="mode"><option value="raw">原始输出 · 评估提示词</option><option value="video">交付版 · 含人工修复</option></select></section>
+<p id="warning"></p>
+<div class="grid"></div>
+<section><button id="play">同步播放</button><input aria-label="进度" id="seek" type="range" min="0" max="30" step=".033333" value="0"><span id="time"></span><select id="rate" aria-label="播放速度"><option value=".5">0.5 ×</option><option selected value="1">1 ×</option><option value="2">2 ×</option></select></section>
+<div id="analysis"><b id="vote"></b><p id="note"></p><p id="fix"></p></div>
+<details><summary>对照两边的 16 个时间点</summary><div class="grid" id="sheets"></div></details>
+<details open><summary>实验方法与局限</summary>
+<p>每例每组一次。使用相同简报和绘图接口，调用 deepseek-flash，温度 0.2，关闭思考模式。A 用原系统提示词，B 增加主体动作、镜头衔接和关键帧检查要求。没有固定模型采样种子。结论来自这批原始画面的主观审看，无法证明稳定胜率，也不能代表 GPT-6.3 Astra。</p>
+<p>本次只测视觉代码生成，未运行 Pi 多轮工具和自检返工。Three.js 或 Canvas 在 Chrome 中逐帧绘制，FFmpeg 导出。两组共用程序配乐和音效，足球原始版静音。近黑帧按缩小至 96 × 54 后的最高灰度小于 12 统计。帧差为间隔 0.5 秒的灰度绝对差均值的中位数，亮度和镜头运动也会影响它，不能直接衡量质量。</p>
+<div class="links"><a href="A.md">原系统提示词</a><a href="B.md">改后提示词</a><a id="brief">当前模型输入</a><a href="raw.json">原始测量</a><a href="video.json">交付版测量</a><a href="https://github.com/metrica-sports/sample-data">比赛数据来源</a></div></details>
+<script>
+const data=/*DATA*/, $=s=>document.querySelector(s)
+let n=1,vs=[],D=0,active=false
+const nav=$('nav'),mode=$('#mode'),slider=$('#seek'),btn=$('#play')
+data.forEach((d,i)=>{const b=document.createElement('button');b.textContent='0'+(i+1)+'　'+d.title;b.onclick=()=>show(i+1);nav.append(b)})
+function stop(){active=false;vs.forEach(v=>v.pause());btn.textContent='同步播放'}
+async function toggle(){
+ if(active)return stop()
+ if(vs[0].ended||vs[0].currentTime>=D-.04)seek(0)
+ active=true;btn.textContent='暂停'
+ try{await Promise.all(vs.map(v=>v.play()))}catch(e){stop()}
+}
+function seek(t){vs.forEach(v=>v.currentTime=t)}
+function show(i,keep=false){
+ const t=keep?vs[0].currentTime:0
+ stop();n=i
+ const row=data[i-1],m=mode.value,r=m==='raw'
+ D=row.A[m].seconds;slider.max=D
+ Array.from(nav.children).forEach((b,j)=>b.classList.toggle('on',j===i-1))
+ $('#heading').textContent=row.title+'　·　'+D+' 秒'
+ $('#warning').textContent=i===8&&r?'原始画面误标了真实数据来源，实际为模型虚构轨迹。请切换交付版查看数据回放。':''
+ $('#vote').textContent='原始画面评审　/　'+row.vote
+ $('#note').textContent=row.reason
+ $('#fix').textContent='交付版处理　·　'+row.fix
+ $('#brief').href=i+'A/brief.txt'
+ $('.grid').innerHTML='';$('#sheets').innerHTML=''
+ vs=['A','B'].map(g=>{
+  const id=i+g,stat=row[g][m],src=id+'/'+(r&&!row[g].same?'raw':'video')+'.mp4'
+  const card=document.createElement('article')
+  card.innerHTML='<div class="bar"><b>'+g+'　'+(g==='A'?'原系统提示词':'增强动作与转场')+'</b><div class="links"><a href="'+id+'/'+(r?'raw':'scene')+'.js">源码</a><a href="'+src+'">单片 ↗</a></div></div><video playsinline preload="auto"></video><div class="bar"><span>帧差 '+stat.medianDiff+'　近黑 '+stat.dimFrames+' 帧</span><span>'+stat.frames+' 帧 · 1080p</span></div>'
+  $('.grid').append(card)
+  const image=new Image();image.src=id+'/'+(r?'raw':'sheet')+'.jpg';$('#sheets').append(image)
+  const v=card.querySelector('video');v.muted=g==='B';v.src=src;v.onclick=toggle;v.playbackRate=Number($('#rate').value)
+  v.onloadedmetadata=()=>{v.currentTime=t};v.onended=stop
+  return v
+ })
+}
+mode.onchange=()=>show(n,true);btn.onclick=toggle
+slider.oninput=()=>seek(Number(slider.value));$('#rate').onchange=e=>vs.forEach(v=>v.playbackRate=Number(e.target.value))
+function update(){let t=vs[0].currentTime;slider.value=t;$('#time').textContent=t.toFixed(1)+' / '+D+' s'
+ if(active&&vs.every(v=>!v.seeking&&v.readyState>2)&&Math.abs(t-vs[1].currentTime)>.1)vs[1].currentTime=t
+ requestAnimationFrame(update)}
+show(1);update()
+</script></html>

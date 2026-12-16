@@ -1,0 +1,161 @@
+@media (min-width: 1550px) {
+  .shell {
+    --bar: 272px;
+  }
+  .composerBlock,
+  .thread {
+    width: min(800px, calc(100% - 74px));
+  }
+}
+@media (max-width: 1040px) {
+  .shell {
+    --bar: 226px;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  .composerBlock,
+  .thread {
+    width: calc(100% - 50px);
+  }
+}
+@media (max-width: 760px) {
+  .shell {
+    --bar: min(290px, 84vw);
+  }
+  aside,
+  .collapsed aside {
+    display: none;
+    position: fixed;
+    inset: 0 auto 0 0;
+  }
+  .mobile aside {
+    display: flex;
+  }
+  .scrim {
+    position: fixed;
+    inset: 0;
+    background: #1411254a;
+    z-index: 7;
+  }
+  .top {
+    padding: 0 15px;
+    height: 59px;
+    gap: 3px;
+  }
+  .top .toggle {
+    display: inline-flex;
+  }
+  .filesBtn span {
+    display: none;
+  }
+  .filesBtn {
+    padding: 7px;
+  }
+  .model {
+    font-size: 14px;
+    padding: 6px;
+  }
+  .modelPop {
+    max-width: 70vw;
+  }
+  .hero {
+    padding: 0 15px 25px;
+  }
+  .hero h1 {
+    font-size: 29px;
+  }
+  .hero p {
+    font-size: 12.5px;
+    max-width: 340px;
+    margin: 9px auto 0;
+    letter-spacing: 0;
+    text-wrap: balance;
+  }
+  .ribbon {
+    width: 130px;
+    height: 76px;
+    margin-bottom: 18px;
+  }
+  .welcome {
+    padding: 28px 0 45px;
+  }
+  .composerBlock,
+  .thread {
+    width: calc(100% - 32px);
+  }
+  .thread {
+    padding-top: 17px;
+  }
+  .composer {
+    border-radius: 20px;
+    padding: 15px 12px 12px;
+  }
+  .conversation .composer {
+    border-radius: 18px;
+    padding: 12px;
+  }
+  .conversation textarea {
+    min-height: 28px;
+  }
+  textarea {
+    min-height: 62px;
+    max-height: 132px;
+  }
+  .question .actions,
+  .historyRow > .icon {
+    opacity: 1;
+  }
+  .bubble {
+    max-width: 94%;
+  }
+  footer {
+    font-size: 10px;
+    padding: 10px 0 max(11px, env(safe-area-inset-bottom));
+  }
+  .markdown {
+    font-size: 15px;
+  }
+  .pictures img {
+    height: 80px;
+    max-width: 120px;
+  }
+}
+@media (max-height: 670px) {
+  .welcome {
+    padding: 15px 0 22px;
+  }
+  .hero {
+    padding-bottom: 20px;
+  }
+  .hero h1 {
+    font-size: 27px;
+  }
+  .ribbon {
+    width: 105px;
+    height: 62px;
+    margin-bottom: 12px;
+  }
+  .hero p {
+    margin-top: 4px;
+  }
+}
+@media (max-height: 510px) {
+  .welcome .ribbon,
+  .welcome .hero p,
+  footer {
+    display: none;
+  }
+  .top {
+    height: 46px;
+  }
+  .welcome {
+    padding: 9px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
