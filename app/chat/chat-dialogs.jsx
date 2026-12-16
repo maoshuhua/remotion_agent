@@ -5,7 +5,7 @@ import Files from './workspace-files';
 
 export default function ChatDialogs({
   chats, query, modal, dismiss, setQuery, navigate, manage, renaming, setRenaming, dark,
-  toggleDark, enterSends, setEnterSends,
+  toggleDark, enterSends, setEnterSends, busyEnter = 'queue', setBusyEnter,
 }) {
   const found = chats.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase()));
   return (
@@ -13,6 +13,11 @@ export default function ChatDialogs({
       {modal?.kind === 'files' && (
         <Modal title="工作区文件" close={dismiss}>
           <Files />
+        </Modal>
+      )}
+      {modal?.kind === 'video' && (
+        <Modal title={modal.name} close={dismiss} wide>
+          <video className="preview" src={modal.url} playsInline controls autoPlay muted />
         </Modal>
       )}
       {modal?.kind === 'image' && (
@@ -102,12 +107,27 @@ export default function ChatDialogs({
               <option value="modifier">⌘ / Ctrl + Enter</option>
             </select>
           </label>
-          <p className="explain">偏好保存在此浏览器中。</p>
+          <label>
+            运行中发送行为
+            <select
+              value={busyEnter}
+              onChange={(e) => {
+                const mode = e.target.value === 'steer' ? 'steer' : 'queue';
+                setBusyEnter?.(mode);
+                localStorage.setItem('motion-busy-enter', mode);
+              }}
+            >
+              <option value="queue">排队发送</option>
+              <option value="steer">插话发送</option>
+            </select>
+          </label>
+          <p className="explain">运行中按 ⌘/Ctrl + Enter 可切换另一种追加方式。偏好保存在此浏览器中。</p>
         </Modal>
       )}
       {modal?.kind === 'help' && (
         <Modal title="使用指南" close={dismiss}>
-          <p>点击「上传素材」选择本地图片，也可粘贴或拖入。每条消息最多 {maxImages} 张，单张不超过 {maxImageMB} MB。支持 {imageFormats}。按图片编号描述用途。上传成功即保存到工作区，移除只取消本次引用。</p>
+          <p>每轮支持一条 MP4 或 MOV 视频（1–360 秒，200 MB 以内）。「复刻视频」保留动作和节奏，可替换内容。「参考风格」按新主题重新编排。视频原件保存在本地，抽帧和分析结果会发给已配置的模型。</p>
+          <p>点击「上传素材」选择图片和视频，也可粘贴或拖入。图片每条消息最多 {maxImages} 张，单张不超过 {maxImageMB} MB。支持 {imageFormats}。按图片编号描述用途。上传成功即保存到工作区，移除只取消本次引用。</p>
           <p>智能比例和智能时长会参考描述和素材。智能模式下的 15 秒是估算值。需要固定规格时，可选择画幅并输入 5–360 秒，手动选择优先于文字描述。</p>
           <p>
             Agent

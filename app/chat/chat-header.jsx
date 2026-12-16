@@ -1,8 +1,9 @@
-import { Moon, Sun, ChevronDown, Check, FolderOpen, Menu, Cpu } from 'lucide-react';
+import { Activity, MessageSquare, Moon, Sun, ChevronDown, Check, FolderOpen, Menu, Cpu } from 'lucide-react';
 import IconButton from './icon-button';
 
 export default function ChatHeader({
   toggleSidebar, setMenu, menu, config, connected, dark, toggleDark, setModal,
+  hasChat, viewMode, setViewMode,
 }) {
   return (
     <header className="top">
@@ -26,6 +27,26 @@ export default function ChatHeader({
           </div>
         )}
       </div>
+      {hasChat && (
+        <nav className="sessionViews" aria-label="会话视图">
+          <button
+            type="button"
+            aria-pressed={viewMode === 'chat'}
+            onClick={() => setViewMode('chat')}
+          >
+            <MessageSquare />
+            <span>对话</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'trajectory'}
+            onClick={() => setViewMode('trajectory')}
+          >
+            <Activity />
+            <span>轨迹</span>
+          </button>
+        </nav>
+      )}
       <div className="spacer" />
       <IconButton label={dark ? '切换浅色模式' : '切换深色模式'} onClick={toggleDark}>
         {dark ? <Sun /> : <Moon />}

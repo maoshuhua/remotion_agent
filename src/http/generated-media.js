@@ -6,14 +6,23 @@ import { deliveryFiles } from './file-api.js';
 function mediaKind(part) {
   if (part.status !== 'done') return;
   if (['generate_audio', 'await_audio', 'motion_generate_bgm'].includes(part.name)) return 'audio';
-  if (part.name === 'hyperframes' && ['review', 'snapshot'].includes(part.args?.action)) return 'image';
+  if (part.name === 'blender' && part.args?.action === 'preview_range') return 'trial';
+  if (part.name === 'blender' && part.args?.action === 'preview') return 'image';
+  if (part.name === 'hyperframes' && ['review', 'snapshot', 'compose', 'variants'].includes(part.args?.action)) return 'image';
 }
 
 function outputs(kind, details) {
   if (kind === 'audio' && details?.success && details.data) {
     return [{ path: details.data.local_path, size: details.data.size }];
   }
-  if (kind === 'image' && details?.ok) {
+  if (kind === 'trial' && details?.ok) {
+    return [
+      { path: details.path, size: details.size, kind: 'video' },
+      { path: details.sheet, size: details.sheetSize, kind: 'image' },
+      ...(details.detail ? [{ path: details.detail.path, size: details.detail.size, kind: 'image' }] : []),
+    ];
+  }
+  if (kind === 'image' && details?.ok && details.sheet) {
     const frames = Array.isArray(details.frames) ? details.frames.slice(0, 16) : [];
     return [
       { path: details.sheet, size: details.sheetSize },
@@ -27,7 +36,7 @@ function attach(part, kind, items) {
   const files = deliveryFiles(items.map(({ path, size }) => ({ status: 'success', path, size })));
   const cards = [];
   for (const [index, file] of files.entries()) {
-    if (file.preview !== kind || !file.size) continue;
+    if (file.preview !== (items[index].kind ?? kind) || !file.size) continue;
     const { time } = items[index];
     if (Number.isFinite(time)) file.frameTime = time;
     cards.push(file);
@@ -55,7 +64,7 @@ export async function restoreGeneratedMedia(turns, workspace) {
       if (!kind) continue;
       let details;
       try {
-        details = JSON.parse(part.output.replace(/\n\[图片\]$/, ''));
+        details = JSON.parse(part.output.replace(/(?:\n\[图片\])+$/, ''));
       } catch {
         continue;
       }

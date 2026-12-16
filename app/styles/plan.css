@@ -4,6 +4,7 @@
   --plan-divider: var(--hair);
   --plan-heading: var(--sub);
   --plan-done: #777b87;
+  --plan-warning: #ad4b00;
   background: var(--plan-bg);
   border: 1px solid var(--plan-border);
   border-radius: 16px;
@@ -18,6 +19,7 @@
   --plan-divider: #282828;
   --plan-heading: #c1c1c1;
   --plan-done: #878787;
+  --plan-warning: #ffb36b;
 }
 .planHeader,
 .planToggle,
@@ -38,6 +40,7 @@
   color: var(--text);
 }
 .planPanel svg {
+  flex: none;
   width: 15px;
   height: 15px;
   stroke-width: 2;
@@ -105,6 +108,15 @@
 }
 .planBody li[data-status='in_progress'] svg {
   color: var(--violet);
+}
+.planIssue svg,
+.planIssueLabel {
+  color: var(--plan-warning);
+}
+.planIssueLabel {
+  flex: none;
+  margin-left: auto;
+  font-weight: 550;
 }
 @media (max-height: 560px) {
   .planBody {

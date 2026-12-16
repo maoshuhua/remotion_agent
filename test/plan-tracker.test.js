@@ -69,7 +69,7 @@ test('one plan-only review reconciles missed delivery progress without repeating
   const {turn, id} = await run();
   assert.equal(requests.length, 5);
   assert.match(JSON.stringify(requests[3].messages.at(-1)), /本轮最新计划/);
-  assert.deepEqual(requests[4].tools.map(tool => tool.function.name), ['update_plan']);
+  assert.deepEqual(requests[4].tools, requests[3].tools);
   assert.match(JSON.stringify(requests[4].messages.at(-1)), /仅核对本轮计划/);
   assert.deepEqual(latestPlan(turn).plan, complete);
   assert.deepEqual(turn.parts.map(p => p.name ?? p.text), ['update_plan','write','present_files','已交付','update_plan']);
@@ -116,6 +116,17 @@ test('a review can record partial progress without marking failed delivery compl
   const {turn} = await run();
   assert.equal(requests.length, 5);
   assert.deepEqual(latestPlan(turn).plan, partial);
+});
+
+test('review persists explicit exception states through the tool, stream and history', async t => {
+  const steps = ['timed_out', 'failed', 'blocked'].map((status, i) => ({step: '任务' + i, status}));
+  const pending = steps.map(item => ({...item, status: 'pending'}));
+  const explanation = '音频生成超时，导出失败，交付受阻';
+  const review = call('update_plan', {plan: steps, explanation});
+  const {run} = await fixture(t, [plan(pending), '未完成', review]);
+  const {turn} = await run();
+  assert.deepEqual(latestPlan(turn).plan, steps);
+  assert.equal(latestPlan(turn).explanation, explanation);
 });
 
 test('Pi restores the latest snapshot after two automatic compactions, then stops reminding', async t => {

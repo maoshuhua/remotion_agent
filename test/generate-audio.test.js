@@ -419,6 +419,7 @@ test('generated audio survives a real video render with audible samples and a si
     const check = await hf('check', {project});
     assert.ok(check.ok, JSON.stringify(check));
     await hf('snapshot', {project, timestamps: [0.5]});
+    await hf('assess', {project, assessment});
     const {path} = await hf('render', {project});
     const probe = await run('media_probe', {path, ...spec, fps: 30, silent: false});
     assert.ok(probe.ok, JSON.stringify(probe));
@@ -531,3 +532,8 @@ for (const cancel of [false,true]) test('Pi background audio '+(cancel?'cancels 
   if (cancel) assert.equal(calls[0].signal.aborted,true);
   else assert.equal(session.agent.state.messages.find(m=>m.toolName==='await_audio').details.success,true);
 });
+
+const assessment = {
+  decision: 'pass', composition: '方块在左侧', depth: '背景无干扰', materials: '表面清楚',
+  lighting: '轮廓可见', motion: '方块沿横轴平移', camera: '固定', narrative: '展示位移', sound: '合成音轨后另验有声段与静音尾段',
+};

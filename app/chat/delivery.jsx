@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { CircleAlert, Download, Expand, FileText, Film, ImageIcon, LoaderCircle, Music, Info, Pause, Play, AudioLines } from 'lucide-react';
+import { CircleAlert, Columns2, Download, Expand, FileText, Film, ImageIcon, LoaderCircle, Music, Info, Pause, Play, AudioLines } from 'lucide-react';
+import ABVideoCompare, { FissionQuickBar } from './ab-video-compare';
 
 function sizeLabel(size) {
   if (size < 1024) return size + ' B';
@@ -126,6 +127,12 @@ function FileCard({ file, preview, onReady }) {
             </button>
           )}
           {file.frameTime != null && <span className="frameTime">{file.frameTime} 秒</span>}
+          {file.variant?.label && (
+            <span className="variantOverlayBadge">
+              {file.variant.id ? `${file.variant.id} · ` : ''}
+              {file.variant.label}
+            </span>
+          )}
           <div className="mediaActions">
             <button
               title={'详细信息 ' + name} aria-label={'详细信息 ' + name} aria-expanded={info}
@@ -155,19 +162,79 @@ function FileCard({ file, preview, onReady }) {
   );
 }
 
-export default function Delivery({ files, preview, onReady }) {
+export default function Delivery({
+  files,
+  preview,
+  onReady,
+  referenceVideo = null,
+  prepareAction = null,
+  disabled = false,
+}) {
   const [expanded, setExpanded] = useState(false);
+  const [viewStyle, setViewStyle] = useState('ab');
+  const [comparingRef, setComparingRef] = useState(false);
+
   const frames = files.filter((file) => file.frameTime != null);
+  const items = files.filter((file) => file.frameTime == null);
+  const videoFiles = items.filter((file) => file.status === 'success' && file.preview === 'video');
+  const isMultiVideo = videoFiles.length >= 2;
+  const showMultiAb = isMultiVideo && viewStyle === 'ab';
+  const showSingleRefCompare = !isMultiVideo && videoFiles.length === 1 && comparingRef && referenceVideo?.preview;
+
   return (
     <>
-      {files.map((file, index) =>
-        file.frameTime != null ? null : file.status === 'success' ? (
+      {isMultiVideo && viewStyle === 'list' && (
+        <div className="abSwitchBanner">
+          <button type="button" className="fissionChip primary" onClick={() => setViewStyle('ab')}>
+            <Columns2 />
+            <span>切换到 A/B 同屏同步对比（{videoFiles.length} 个版本）</span>
+          </button>
+        </div>
+      )}
+      {showMultiAb && (
+        <ABVideoCompare
+          files={videoFiles}
+          referenceVideo={referenceVideo}
+          prepareAction={prepareAction}
+          disabled={disabled}
+          onReady={onReady}
+          closeLabel="独立列表"
+          onCloseReferenceCompare={() => setViewStyle('list')}
+        />
+      )}
+      {showSingleRefCompare && (
+        <ABVideoCompare
+          files={videoFiles}
+          referenceVideo={referenceVideo}
+          prepareAction={prepareAction}
+          disabled={disabled}
+          onReady={onReady}
+          defaultWithReference
+          closeLabel="返回单卡"
+          onCloseReferenceCompare={() => setComparingRef(false)}
+        />
+      )}
+      {items.map((file, index) => {
+        if ((showMultiAb || showSingleRefCompare) && file.status === 'success' && file.preview === 'video') {
+          return null;
+        }
+        return file.status === 'success' ? (
           <FileCard key={index + file.path} file={file} preview={preview} onReady={onReady} />
         ) : (
           <div className="deliveryFailure" role="status" key={index}>
             <CircleAlert />第 {index + 1} 个文件未交付 · {file.error}
           </div>
-        ),
+        );
+      })}
+      {!isMultiVideo && videoFiles.length === 1 && (
+        <FissionQuickBar
+          file={videoFiles[0]}
+          referenceVideo={referenceVideo}
+          comparingRef={comparingRef}
+          setComparingRef={setComparingRef}
+          prepareAction={prepareAction}
+          disabled={disabled}
+        />
       )}
       {!!frames.length && (
         <details className="deliveryFrames" onToggle={(event) => setExpanded(event.currentTarget.open)}>

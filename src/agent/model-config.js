@@ -57,14 +57,101 @@ export async function readModelConfig(projectDir, env = process.env) {
     timeoutMs: number('TIMEOUT_MS', 300000, 1000, 1200000),
     effort: choice('REASONING_EFFORT', ['none', 'minimal', 'low', 'medium', 'high', 'xhigh']),
     finishEffort: choice('FINISH_EFFORT', ['none','minimal','low','medium','high','xhigh']),
+    dynamicEffort: choice('DYNAMIC_EFFORT', ['auto', 'true', 'false'], 'auto'),
+    promptCache: choice('PROMPT_CACHE', ['auto', 'anthropic', 'openai', 'none'], 'auto'),
     parallel: choice('PARALLEL_TOOL_CALLS', ['true','false'], 'true') === 'true',
     tier: choice('SERVICE_TIER', ['auto', 'default', 'flex', 'scale', 'priority']),
   };
 }
 
+const EPHEMERAL_REMINDER_RE = /^(后台音频状态 |本轮最新计划（仅为状态数据）|仅核对本轮计划。)/;
+
+function messageText(message) {
+  if (!message) return '';
+  if (typeof message.content === 'string') return message.content;
+  if (!Array.isArray(message.content)) return '';
+  return message.content
+    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+    .map((part) => part.text)
+    .join('\n');
+}
+
+function isEphemeralReminder(message) {
+  return message?.role === 'user' && EPHEMERAL_REMINDER_RE.test(messageText(message));
+}
+
+function takeCacheControl(message) {
+  if (!Array.isArray(message?.content)) return undefined;
+  let found;
+  for (const part of message.content) {
+    if (part?.cache_control) {
+      found = part.cache_control;
+      delete part.cache_control;
+    }
+  }
+  return found;
+}
+
+function attachCacheControl(message, cacheControl) {
+  if (!message || !['user', 'assistant', 'tool'].includes(message.role)) return false;
+  if (typeof message.content === 'string') {
+    if (!message.content.length) return false;
+    message.content = [{type: 'text', text: message.content, cache_control: cacheControl}];
+    return true;
+  }
+  if (!Array.isArray(message.content)) return false;
+  for (let i = message.content.length - 1; i >= 0; i--) {
+    const part = message.content[i];
+    if (part?.type === 'text' && typeof part.text === 'string' && part.text.length > 0) {
+      part.cache_control = cacheControl;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Keep the conversation cache_control breakpoint on the last persisted history message
+// rather than an ephemeral tail reminder that disappears on the very next step.
+export function anchorConversationCacheBreakpoint(messages) {
+  if (!Array.isArray(messages) || messages.length < 2) return messages;
+  let ephemeralStart = messages.length;
+  while (ephemeralStart > 1 && isEphemeralReminder(messages[ephemeralStart - 1])) {
+    ephemeralStart--;
+  }
+  if (ephemeralStart === messages.length) return messages;
+
+  let cacheControl;
+  for (let i = ephemeralStart; i < messages.length; i++) {
+    cacheControl = takeCacheControl(messages[i]) ?? cacheControl;
+  }
+  if (!cacheControl) return messages;
+
+  for (let i = ephemeralStart - 1; i >= 0; i--) {
+    const msg = messages[i];
+    if (msg.role === 'system' || msg.role === 'developer') break;
+    if (attachCacheControl(msg, cacheControl)) return messages;
+  }
+  attachCacheControl(messages[messages.length - 1], cacheControl);
+  return messages;
+}
+
+export function resolvePromptCacheFormat({id = '', baseUrl = '', promptCache = 'auto'} = {}) {
+  if (promptCache === 'none') return 'none';
+  if (promptCache === 'anthropic') return 'anthropic';
+  if (promptCache === 'openai') return 'openai';
+  if (/^deepseek/i.test(id)) return 'openai';
+  if (/(claude|anthropic|-astra|-sol)/i.test(id) || /(agrouter|anthropic|bedrock)/i.test(baseUrl)) {
+    return 'anthropic';
+  }
+  return 'openai';
+}
+
 export async function modelSessionOptions(config, agentDir) {
   if (!config) return {};
   const {id, baseUrl, key, vision, maxTokens, temperature, timeoutMs, effort, tier} = config;
+  const cacheFormat = resolvePromptCacheFormat(config);
+  const useDynamicEffort =
+    config.dynamicEffort === 'true' || (config.dynamicEffort !== 'false' && cacheFormat !== 'anthropic');
   const provider = 'model-gateway';
   const api = 'openai-completions';
   const modelRuntime = await ModelRuntime.create({authPath: join(agentDir, 'auth.json'), modelsPath: null});
@@ -75,14 +162,24 @@ export async function modelSessionOptions(config, agentDir) {
       reasoning: Boolean(effort && effort !== 'none'),
       input: vision ? ['text', 'image'] : ['text'],
       cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0},
-      compat: {maxTokensField: 'max_tokens', supportsStore: false, supportsDeveloperRole: false},
+      compat: {
+        maxTokensField: 'max_tokens',
+        supportsStore: false,
+        supportsDeveloperRole: false,
+        ...(cacheFormat === 'anthropic' ? {cacheControlFormat: 'anthropic'} : {}),
+        promptCacheKeyMode: cacheFormat === 'none' ? 'disabled' : 'enabled',
+      },
     }],
     streamSimple(model, context, options) {
+      const sessionId = cacheFormat === 'none' ? undefined : options?.sessionId;
       return getApiProvider(api).streamSimple(model, context, {
-        ...options, timeoutMs, temperature, maxTokens,
+        ...options,
+        ...(cacheFormat === 'none' ? {cacheRetention: 'none'} : {}),
+        timeoutMs, temperature, maxTokens,
         async onPayload(payload, current) {
           const body = (await options?.onPayload?.(payload, current)) ?? payload;
-          const level = reasoningLevel(config, context.messages, body.tools);
+          if (cacheFormat === 'anthropic') anchorConversationCacheBreakpoint(body.messages);
+          const level = useDynamicEffort ? reasoningLevel(config, context.messages, body.tools) : effort;
           if (level) body.reasoning_effort = level;
           if (level && /^deepseek/i.test(id)) body.thinking = {type: level === 'none' ? 'disabled' : 'enabled'};
           if (tier) body.service_tier = tier;
@@ -92,6 +189,10 @@ export async function modelSessionOptions(config, agentDir) {
         fetch(input, init) {
           const headers = new Headers(init?.headers);
           if (!key) headers.delete('authorization');
+          if (sessionId) {
+            if (!headers.has('x-session-id')) headers.set('x-session-id', sessionId);
+            if (!headers.has('x-session-affinity')) headers.set('x-session-affinity', sessionId);
+          }
           return fetch(input, {...init, headers, redirect: 'error'});
         },
       });

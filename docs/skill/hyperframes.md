@@ -10,7 +10,8 @@
 | 创意选择 | Web 中需要选择创意方向时，模型自行构思候选，单独调用[人工选择工具](../tools/generate-form-for-info-collection.md) | 用户选择、自填或按需跳过后继续同一轮工作。已定方案或要求直接制作时跳过此阶段 |
 | 制定计划 | 复杂任务按阶段使用 [update_plan](../tools/update-plan.md) | 完整的步骤快照与当前进度 |
 | 筹备工程 | 新建使用 hyperframes.prepare，改稿先读取原工程。需要声音时使用 [generate_audio](../tools/generate-audio.md) | 带 GSAP、中文字体和时间轴的独立工程，音频在本地落盘 |
-| 制作与复核 | 模型编写场景，hyperframes.review 返回诊断和拼图，模型检查后按需修改 | 与当前源码摘要对应的检查结果和画面 |
+| 代表镜头 | 复杂新作先比较两版构图，三维镜头通过 [Blender](../tools/blender.md) 连续试拍 | 关键动作前中后与机位取舍 |
+| 制作与复核 | 模型编写场景，hyperframes.review 返回诊断和拼图，模型通过 assess 记录观察和修改意见 | 与当前源码摘要对应的检查结果和画面 |
 | 导出与交付 | hyperframes.export 渲染并验收，[present_files](../tools/present-files.md)交付 | MP4、检测结果以及按用户要求提供的源码或其他文件 |
 
 ## 谁决定画面

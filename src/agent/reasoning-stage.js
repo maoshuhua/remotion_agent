@@ -5,6 +5,9 @@ export function reasoningLevel(config, messages, tools) {
   if (!base || base === 'none') return base;
   const finish = config.finishEffort ?? 'low';
   if (tools?.length === 1 && tools[0].function?.name === 'update_plan') return finish;
+  const tail = messages.at(-1);
+  const tailText = typeof tail?.content === 'string' ? tail.content : tail?.content?.[0]?.text;
+  if (typeof tailText === 'string' && tailText.startsWith('仅核对本轮计划。')) return finish;
 
   let end = messages.length;
   while (
@@ -29,7 +32,7 @@ export function reasoningLevel(config, messages, tools) {
       ({ result, name, args }) =>
         result.isError ||
         result.content?.some?.((p) => p.type === 'image') ||
-        (name === 'hyperframes' && !['export', 'render'].includes(args.action)),
+        (name === 'hyperframes' && !['export', 'render', 'variants'].includes(args.action)),
     )
   )
     return base;

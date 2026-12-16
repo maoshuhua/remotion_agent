@@ -34,7 +34,7 @@ test('Pi starts without skills and ignores legacy directories even after reload'
 test('Pi exposes only the project tools', async t => {
   const {tools} = await fixture(t);
   assert.deepEqual(Object.keys(tools).sort(), [
-    'await_audio', 'bash', 'edit', 'generate_audio', 'hyperframes', 'media_probe', 'prepare_assets', 'present_files', 'read', 'read_many', 'update_plan', 'write', 'write_many',
+    'await_audio', 'bash', 'blender', 'edit', 'generate_audio', 'hyperframes', 'inspect_video', 'media_probe', 'prepare_assets', 'present_files', 'read', 'read_many', 'update_plan', 'write', 'write_many',
   ]);
   assert.deepEqual(Object.keys(tools.bash.parameters.properties), ['command', 'timeout']);
   assert.deepEqual(Object.keys(tools.edit.parameters.properties), ['path', 'edits']);

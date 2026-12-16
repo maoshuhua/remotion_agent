@@ -8,6 +8,7 @@ import './styles/transcript.css';
 import './styles/delivery.css';
 import './styles/responsive.css';
 import './styles/info-form.css';
+import './styles/trajectory.css';
 
 export const metadata = {
   title: 'Motion Agent · 创作工作台',

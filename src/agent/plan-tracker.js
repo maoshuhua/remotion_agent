@@ -70,16 +70,13 @@ export function createPlanTracker(resume) {
           entries: [...event.entries, {
             type: 'custom_message', customType: reviewType, display: false,
             content: '仅核对本轮计划。依据实际成果和逐文件回执，只调用一次 update_plan 同步下列完整计划。' +
-              '保留步骤原文与顺序，证据不足、受阻或失败的项保持未完成。禁止重做、重新交付或重复回复。\n' +
+              '保留步骤原文与顺序，超时标 timed_out，受阻标 blocked，确认失败标 failed，在 explanation 说明原因。证据不足保持未完成。禁止重做、重新交付或重复回复。\n' +
               JSON.stringify(plan),
           }],
         };
       });
-      pi.on('before_provider_request', ({payload}) => {
-        if (answer && Array.isArray(payload.tools)) {
-          return {...payload, tools: payload.tools.filter(tool => tool.function?.name === 'update_plan')};
-        }
-      });
+      // Keep payload.tools identical during plan review so token-0 tool prefix cache is preserved;
+      // the tool_call hook below strictly blocks any non-update_plan call.
       pi.on('tool_call', ({toolName, input}) => {
         if (!answer) return;
         const allowed = !attempted && toolName === 'update_plan' && input.plan?.length === plan.length &&

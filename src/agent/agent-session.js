@@ -15,6 +15,41 @@ import { createTools } from '../tools/tool-registry.js';
 import { createPlanTracker } from './plan-tracker.js';
 
 const project = resolve(import.meta.dirname, '../..');
+const VISUAL_TOOLS = new Set(['hyperframes', 'blender', 'inspect_video']);
+const MAX_CACHED_VISUAL_RESULTS = 4;
+const VISUAL_PRUNE_STEP = 3;
+
+function hasImagePart(message) {
+  return Array.isArray(message?.content) && message.content.some((c) => c.type === 'image');
+}
+
+// Preserve historical message bytes so consecutive requests hit the KV prefix cache.
+// Only prune older visual contact sheets in quantized batches when >4 accumulate.
+export function retainVisualContext(messages) {
+  const visualIndices = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (m.role === 'toolResult' && VISUAL_TOOLS.has(m.toolName) && hasImagePart(m)) {
+      visualIndices.push(i);
+    }
+  }
+  if (visualIndices.length <= MAX_CACHED_VISUAL_RESULTS) return messages;
+
+  const latestPreview = messages.findLast(
+    (m) => m.role === 'toolResult' && ['hyperframes', 'blender'].includes(m.toolName) && hasImagePart(m),
+  );
+  const latestReference = messages.findLast(
+    (m) => m.role === 'toolResult' && m.toolName === 'inspect_video' && hasImagePart(m),
+  );
+  const cutoffRank = Math.floor((visualIndices.length - 2) / VISUAL_PRUNE_STEP) * VISUAL_PRUNE_STEP;
+  const keepIndices = new Set(visualIndices.slice(cutoffRank));
+
+  return messages.map((m, idx) => {
+    if (m.role !== 'toolResult' || !VISUAL_TOOLS.has(m.toolName) || !hasImagePart(m)) return m;
+    if (keepIndices.has(idx) || m === latestPreview || m === latestReference) return m;
+    return { ...m, content: m.content.filter((c) => c.type !== 'image') };
+  });
+}
 
 // Filter only the model's copy. Keep persisted receipts and original chat turns intact.
 function resumeContext(messages, projectDir) {
@@ -127,35 +162,7 @@ export async function createPiAgent({
         pi.on('context', ({ messages }) => {
           messages = messages.filter(m => m.customType !== 'motion-form-resume');
           const pending = jobs.pending();
-          const latest = messages.findLast(
-            (m) =>
-              m.role === 'toolResult' && m.toolName === 'hyperframes' && m.content.some((c) => c.type === 'image'),
-          );
-          const context = messages.map((m, i) => {
-            if (m.role !== 'toolResult') return m;
-            if (
-              latest &&
-              m !== latest &&
-              m.toolName === 'hyperframes' &&
-              m.content.some((c) => c.type === 'image')
-            )
-              return { ...m, content: m.content.filter((c) => c.type !== 'image') };
-            if (
-              m.toolName === 'bash' &&
-              i < messages.length - 8 &&
-              !m.isError &&
-              m.content.some((c) => c.text?.length > 4000)
-            )
-              return {
-                ...m,
-                content: m.content.map((c) =>
-                  c.text?.length > 4000
-                    ? { ...c, text: c.text.slice(0, 1600) + '...[历史输出节选]...' + c.text.slice(-800) }
-                    : c,
-                ),
-              };
-            return m;
-          });
+          const context = [...retainVisualContext(messages)];
           if (pending.length)
             context.push({
               role: 'user',

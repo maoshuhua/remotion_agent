@@ -394,3 +394,290 @@ footer {
   width: auto;
   max-width: 175px;
 }
+
+.referenceVideo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--hair);
+  border-radius: 13px;
+  padding: 4px 9px 4px 4px;
+  background: var(--side);
+}
+.referenceVideo .videoCover {
+  position: relative;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.referenceVideo .videoCover img {
+  width: 72px;
+  height: 58px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.videoCover svg {
+  position: absolute;
+  color: white;
+  background: #14152499;
+  border-radius: 50%;
+  padding: 5px;
+  width: 24px;
+  height: 24px;
+}
+.referenceMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+.referenceMeta span, .referenceMeta small {
+  font-size: 12px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.referenceMeta b {
+  display: inline-block;
+  max-width: min(108px, 27vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  font-weight: 500;
+}
+.referenceModes {
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.referenceModes button {
+  font-size: 12px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.referenceModes button[aria-pressed=true] {
+  color: var(--violet);
+  background: var(--lilac);
+  font-weight: 600;
+}
+
+/* DeepSeek Harness-style QueueDock attached above Composer */
+.queueDock {
+  padding: 0 14px;
+  margin-bottom: -10px;
+  position: relative;
+  z-index: 0;
+}
+.composerBlock:has(.queueDock) .composer {
+  z-index: 1;
+}
+.queuePanel {
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  padding: 4px 6px 14px;
+  overflow: hidden;
+}
+.queueHeadRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.queueHeader {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  justify-content: flex-start;
+  gap: 8px;
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.queueHeader:hover:not(:disabled) {
+  background: var(--hover);
+}
+.queueCount {
+  flex: 1;
+  text-align: left;
+}
+.queueLead,
+.queueChev svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  flex: none;
+}
+.queueSteerAll {
+  height: 26px;
+  padding: 0 9px;
+  gap: 4px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--violet);
+  background: var(--lilac);
+  margin-right: 4px;
+}
+.queueSteerAll svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+.queueSteerAll:hover:not(:disabled) {
+  background: var(--pale);
+}
+.queueList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 176px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.queueRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 35px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 9px;
+}
+.queueRow + .queueRow {
+  border-top: 1px solid var(--hair);
+}
+.queueMedia {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+}
+.queueThumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid var(--hair);
+}
+.queueFileChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--hair);
+  background: var(--paper);
+  font-size: 11.5px;
+  color: var(--sub);
+  max-width: 140px;
+}
+.queueFileChip svg {
+  width: 13px;
+  height: 13px;
+}
+.queueFileChip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queuePreview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--sub);
+}
+.queueEditorWrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.queueEditInput {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--violet);
+  background: var(--paper);
+  font-size: 13px;
+  outline: none;
+}
+.queueActions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+.queueActionBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--muted);
+}
+.queueActionBtn svg {
+  width: 14px;
+  height: 14px;
+}
+.queueActionBtn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.queueActionBtn.steer:hover:not(:disabled),
+.queueActionBtn.save {
+  color: var(--violet);
+}
+
+/* Busy composer submit controls (排队发送 / 插话发送 / 停止生成) */
+.busySubmitGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.busyAltBtn {
+  height: 32px;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--side);
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.busyAltBtn svg {
+  width: 13.5px;
+  height: 13.5px;
+}
+.busyAltBtn:hover:not(:disabled) {
+  border-color: var(--violet);
+  color: var(--violet);
+  background: var(--lilac);
+}
+.secondaryStop {
+  background: var(--hover);
+  color: var(--text);
+  box-shadow: none;
+}
+.secondaryStop:not(:disabled):hover {
+  background: color-mix(in srgb, #df5656 16%, var(--hover));
+  color: #df5656;
+}
+@container (max-width: 440px) {
+  .busyAltBtn span {
+    display: none;
+  }
+  .busyAltBtn {
+    width: 32px;
+    padding: 0;
+  }
+}

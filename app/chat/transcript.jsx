@@ -1,4 +1,4 @@
-import { ImageButton } from './image-uploads';
+import { ImageButton, VideoCard } from './image-uploads';
 import { durationLabel, ratioLabel } from '../../src/shared/generation-args';
 import { useState, useRef, useEffect } from 'react';
 import Markdown from 'react-markdown';
@@ -9,7 +9,7 @@ import { turnView } from './turn-view';
 import ProcessLog from './process-log';
 import Delivery from './delivery';
 import TurnUsage, { TurnDuration } from './turn-usage';
-import { Check, Copy, RotateCcw, CircleAlert, ArrowDown, Pencil } from 'lucide-react';
+import { Activity, Check, Copy, RotateCcw, CircleAlert, ArrowDown, Pencil } from 'lucide-react';
 
 function CopyButton({ value, title = '复制' }) {
   const [copied, setCopied] = useState(false);
@@ -78,7 +78,7 @@ function TextBlock({ text }) {
   );
 }
 
-export default function Transcript({ chat, busy, send, edit, preview }) {
+export default function Transcript({ chat, busy, send, edit, prepareAction, preview, openTrajectory }) {
   const list = useRef(null),
     stick = useRef(true);
   const [down, setDown] = useState(false);
@@ -108,9 +108,12 @@ export default function Transcript({ chat, busy, send, edit, preview }) {
           {chat.turns.map((turn, i) => {
             const { sections, answer, deliveries, delivered } = turnView(turn);
             const running = turn.status === 'running';
+            const referenceVideo =
+              turn.videos?.[0] ?? chat.turns.slice(0, i).findLast((t) => t.videos?.length)?.videos?.[0] ?? null;
             return (
               <article key={i}>
                 <div className="question">
+                  {turn.videos?.map(video => <VideoCard key={video.id} video={video} preview={preview} />)}
                   {!!turn.images.length && (
                     <div className="pictures">
                       {turn.images.map((image, n) => (
@@ -141,7 +144,42 @@ export default function Transcript({ chat, busy, send, edit, preview }) {
                   <TurnDuration turn={turn} />
                   {sections.map((section, k) =>
                     section.type === 'process' ? (
-                      <ProcessLog key={k} section={section} delivered={delivered} preview={preview} Text={TextBlock} />
+                      <ProcessLog
+                        key={k}
+                        section={section}
+                        delivered={delivered}
+                        preview={preview}
+                        Text={TextBlock}
+                        openTrajectory={openTrajectory}
+                      />
+                    ) : section.type === 'steer' ? (
+                      <div className="question steerQuestion" key={section.id || k}>
+                        {section.videos?.map((video) => (
+                          <VideoCard key={video.id} video={video} preview={preview} />
+                        ))}
+                        {!!section.images?.length && (
+                          <div className="pictures">
+                            {section.images.map((image, n) => (
+                              <ImageButton
+                                key={n}
+                                image={image}
+                                index={n}
+                                preview={preview}
+                                onLoad={() => {
+                                  if (stick.current) scroll();
+                                }}
+                              />
+                            ))}
+                          </div>
+                        )}
+                        {section.text && <div className="bubble">{section.text}</div>}
+                        <div className="steerMeta">
+                          <span className="steerTag" data-pending={section.status === 'pending' || undefined}>
+                            {section.status === 'pending' ? '插话 · 等待当前步骤完成…' : '插话已追加'}
+                          </span>
+                          {section.text && <CopyButton value={section.text} title="复制追加消息" />}
+                        </div>
+                      </div>
                     ) : section.status === waiting ? (
                       <p className="muted" key={section.requestId} role="status">等待你确认后继续</p>
                     ) : (
@@ -150,9 +188,17 @@ export default function Transcript({ chat, busy, send, edit, preview }) {
                   )}
                   {answer.map((part, k) => <TextBlock key={k} text={part.text} />)}
                   {deliveries.map((files, k) => (
-                    <Delivery key={k} files={files} preview={preview} onReady={() => {
-                      if (stick.current) scroll();
-                    }} />
+                    <Delivery
+                      key={k}
+                      files={files}
+                      referenceVideo={referenceVideo}
+                      prepareAction={prepareAction}
+                      disabled={busy}
+                      preview={preview}
+                      onReady={() => {
+                        if (stick.current) scroll();
+                      }}
+                    />
                   ))}
                   {running && (
                     <div className="typing">
@@ -170,16 +216,25 @@ export default function Transcript({ chat, busy, send, edit, preview }) {
                   )}
                   {turn.status === 'stopped' && <p className="muted">已停止生成</p>}
                   <div className="responseFooter">
-                    {!running && turn.status !== waiting && (
-                      <div className="actions">
-                        {!busy && (
-                          <button className="regenerate" onClick={() => send(turn)}>
-                            <RotateCcw />重新生成
-                          </button>
-                        )}
-                        {!!answer.length && <CopyButton value={answer.map(p => p.text).join('\n\n')} title="复制回答" />}
-                      </div>
-                    )}
+                    <div className="actions">
+                      {!running && turn.status !== waiting && !busy && (
+                        <button className="regenerate" onClick={() => send(turn)}>
+                          <RotateCcw />重新生成
+                        </button>
+                      )}
+                      {openTrajectory && (
+                        <button
+                          type="button"
+                          className="openTrajBtn"
+                          onClick={() => openTrajectory({ turn: i + 1 })}
+                        >
+                          <Activity />在轨迹中查看
+                        </button>
+                      )}
+                      {!running && turn.status !== waiting && !!answer.length && (
+                        <CopyButton value={answer.map(p => p.text).join('\n\n')} title="复制回答" />
+                      )}
+                    </div>
                     <TurnUsage turn={turn} />
                   </div>
                 </div>

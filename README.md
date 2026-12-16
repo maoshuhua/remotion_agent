@@ -19,7 +19,7 @@
 | `workspace/` 和 `.pi-state/` | 用户工程与产物、宿主会话记录 |
 | [test/](test/) | 自动化测试 |
 
-[系统提示词](prompts/system.md) 定义本地创作规则。Agent 自行设计和编写动画，使用本地空白工程、素材和时间轴。HyperFrames 负责环境诊断、画面检查、指定时间抽帧和渲染。Web 与 CLI 都关闭技能发现，模型按[制作流程](docs/skill/hyperframes.md)自行构思创意、分镜和动效。
+[系统提示词](prompts/system.md) 定义本地创作规则。Agent 自行设计和编写动画，使用本地空白工程、素材和时间轴。按镜头选用 [Blender 脚本建模和渲染](docs/tools/blender.md)，二维工程无需安装 Blender。HyperFrames 负责环境诊断、画面检查、指定时间抽帧和渲染。Web 与 CLI 都关闭技能发现，模型按[制作流程](docs/skill/hyperframes.md)自行构思创意、分镜和动效。
 
 ### 模块边界与命名
 
@@ -40,7 +40,7 @@ pnpm web
 开发时单独运行 `pnpm dev`。两个入口都经过 [server.js](server.js) 启动 Next.js 以及同源的 Pi 接口。每次只运行一个服务实例。原来的 `pnpm start` 保留给 CLI。
 
 - Enter 发送，Shift + Enter 换行。偏好设置可改为 ⌘ / Ctrl + Enter 发送。
-- 点击「上传素材 → 本地上传」选择图片，或把图片拖入工作台、粘贴到输入框。每条消息最多 30 张。
+- 点击「上传素材 → 上传图片或视频」，也可以拖放或粘贴。每条消息支持 30 张图片和 1 条[参考视频](docs/tools/inspect-video.md)。在视频卡片上可选「复刻视频」保留时间轴、「泛化复刻」结合上传图片与新需求自适应改编、「A/B 裂变」一次批量导出双版同屏对比，或「参考风格」按新主题创作。成片交付下方也支持一键换图泛化、生成 A/B 测试版及与原片同屏同步对比。
 - 对话数据和 Pi 会话上下文保存在 `.pi-state/chats/`，包含消息、附件及工具记录。关闭页面后服务会继续执行。重新打开对话即可接收最新进度。重启服务后，执行中的任务标为已停止，待确认的问题仍可继续回答。
 - 制作过程完成后默认折叠。展开「已完成」可查看进度说明、命令组、工具参数与返回结果。问卷回执独立显示，完成后的计划栏默认收起。
 - [人工选择](docs/tools/generate-form-for-info-collection.md)支持单选、多选、文字和其他回答。问卷占用输入区，单选后自动进入下一题，点击分页圆点可回看。最后确认后继续原任务。允许跳过时可交给模型决定，也可以停止任务。
@@ -110,6 +110,7 @@ CLI 每次启动使用独立的内存会话，文件保存在 `workspace/`。宿
 | [`update_plan`](docs/tools/update-plan.md) | `defineTool` | `{"plan":[{"step":"检查画面","status":"in_progress"},{"step":"交付成片","status":"pending"}]}` |
 | [`generate_audio`](docs/tools/generate-audio.md) | `defineTool` | `{"type":"music","prompt":"明亮轻快的电子乐","duration":12}` |
 | [`hyperframes`](docs/tools/hyperframes.md) | `defineTool` | `{"action":"doctor"}` |
+| [`blender`](docs/tools/blender.md) | `defineTool` | `{"action":"doctor"}` |
 | [`media_probe`](docs/tools/hyperframes.md) | `defineTool` | `{"path":"output.mp4","width":1920,"height":1080,"fps":30,"duration":8,"silent":true}` |
 
 `timeout` 单位为秒，读取行号从 1 开始。编辑要求每个旧字符串精确命中一次。命令返回 Pi 的 `content` 和 `structuredContent`，后者含 `output` 和 `exit_code`，执行失败也应检查 `isError`。

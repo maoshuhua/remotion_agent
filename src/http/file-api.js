@@ -26,6 +26,16 @@ export function deliveryFiles(files) {
       return { status: 'error', error: '文件信息无效' };
     }
     const mime = fileMime(file.path);
+    const variant =
+      file.variant && typeof file.variant.label === 'string' && file.variant.label.trim()
+        ? {
+            id: typeof file.variant.id === 'string' ? file.variant.id.slice(0, 24) : '',
+            label: file.variant.label.trim().slice(0, 80),
+            ...(typeof file.variant.summary === 'string' && file.variant.summary.trim()
+              ? { summary: file.variant.summary.trim().slice(0, 240) }
+              : {}),
+          }
+        : null;
     return {
       status: 'success',
       path: file.path,
@@ -33,6 +43,7 @@ export function deliveryFiles(files) {
       size: file.size,
       mime_type: mime,
       preview: previewKind(mime),
+      ...(variant ? { variant } : {}),
     };
   });
 }

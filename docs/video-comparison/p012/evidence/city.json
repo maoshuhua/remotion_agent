@@ -1,0 +1,178 @@
+{
+  "revision": "7fc659f850aed1ebd6ec84c4d06c3690f6cec3594b27ccc9cee43b72e86cae00",
+  "preview": {
+    "ok": true,
+    "revision": "7fc659f850aed1ebd6ec84c4d06c3690f6cec3594b27ccc9cee43b72e86cae00",
+    "candidates": [
+      "Sweep"
+    ],
+    "fixedView": "延用城墙段选定的Sweep，检查地图边缘、山脊与天际线",
+    "frames": [
+      {
+        "frame": 1,
+        "camera": "Sweep",
+        "time": 0,
+        "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/preview-0.png",
+        "size": 217147
+      },
+      {
+        "frame": 138,
+        "camera": "Sweep",
+        "time": 5.708333333333333,
+        "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/preview-1.png",
+        "size": 196983
+      },
+      {
+        "frame": 222,
+        "camera": "Sweep",
+        "time": 9.208333333333334,
+        "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/preview-2.png",
+        "size": 202057
+      },
+      {
+        "frame": 330,
+        "camera": "Sweep",
+        "time": 13.708333333333334,
+        "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/preview-3.png",
+        "size": 186550
+      },
+      {
+        "frame": 438,
+        "camera": "Sweep",
+        "time": 18.208333333333332,
+        "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/preview-4.png",
+        "size": 202577
+      },
+      {
+        "frame": 626,
+        "camera": "Sweep",
+        "time": 26.041666666666668,
+        "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/preview-5.png",
+        "size": 211323
+      },
+      {
+        "frame": 772,
+        "camera": "Sweep",
+        "time": 32.125,
+        "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/preview-6.png",
+        "size": 238360
+      },
+      {
+        "frame": 960,
+        "camera": "Sweep",
+        "time": 39.958333333333336,
+        "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/preview-7.png",
+        "size": 214011
+      }
+    ],
+    "sheet": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/preview-607ca881-1f52-413b-ae9f-fb1b47b49a00/sheet.png",
+    "sheetSize": 1850369,
+    "columns": 3,
+    "next": "preview_range"
+  },
+  "trial": {
+    "ok": true,
+    "revision": "7fc659f850aed1ebd6ec84c4d06c3690f6cec3594b27ccc9cee43b72e86cae00",
+    "camera": "Sweep",
+    "choice": "延续贴近门楼的斜向轨迹，后半程抬升环绕检查桥梁入画和入夜。",
+    "startFrame": 697,
+    "endFrame": 768,
+    "frames": 72,
+    "width": 384,
+    "height": 216,
+    "fps": 24,
+    "duration": 3,
+    "path": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/range-4561ac48-c1db-4465-a879-8967728ef032/trial.mp4",
+    "size": 542437,
+    "sheet": "blender/hf-jinling-b02349f7/city/61f1d4be-b478-4da3-b0b3-29b58f69e3ff/range-4561ac48-c1db-4465-a879-8967728ef032/sheet.png",
+    "sheetSize": 2110956,
+    "columns": 3,
+    "elapsedMs": 9187,
+    "samples": [
+      {
+        "frame": 697,
+        "time": 29
+      },
+      {
+        "frame": 703,
+        "time": 29.25
+      },
+      {
+        "frame": 710,
+        "time": 29.541666666666668
+      },
+      {
+        "frame": 716,
+        "time": 29.791666666666668
+      },
+      {
+        "frame": 723,
+        "time": 30.083333333333332
+      },
+      {
+        "frame": 729,
+        "time": 30.333333333333332
+      },
+      {
+        "frame": 736,
+        "time": 30.625
+      },
+      {
+        "frame": 742,
+        "time": 30.875
+      },
+      {
+        "frame": 749,
+        "time": 31.166666666666668
+      },
+      {
+        "frame": 755,
+        "time": 31.416666666666668
+      },
+      {
+        "frame": 762,
+        "time": 31.708333333333332
+      },
+      {
+        "frame": 768,
+        "time": 31.958333333333332
+      }
+    ],
+    "probe": {
+      "ok": true,
+      "actual": {
+        "brand": "isom",
+        "codec": "h264",
+        "width": 384,
+        "height": 216,
+        "fps": 24,
+        "frames": 72,
+        "duration": 3,
+        "audio": 0
+      },
+      "checks": {
+        "container": true,
+        "video": true,
+        "resolution": true,
+        "fps": true,
+        "frames": true,
+        "duration": true,
+        "audio": true
+      },
+      "decoded": true,
+      "sha256": "49f225a9a59457077f35b3f521c91eb5d3dfb7730df5275174f1a294d03c3c62"
+    },
+    "next": "assess"
+  },
+  "assessment": {
+    "decision": "pass",
+    "composition": "首帧卷轴完整，26秒塔尖留出天空，32秒以桥为主。",
+    "depth": "9秒纸面后有多道浅绿山脊，29秒桥、城楼与楼群分层。",
+    "materials": "5.7秒水面有青色细波；18秒深瓦、朱柱与白墙可辨，保持微缩风格。",
+    "lighting": "29到32秒暖斜光转蓝，桥灯和窗灯显现。",
+    "motion": "29秒至32秒船只侧移、车灯过桥，下层列车出现。",
+    "camera": "延续斜向推进并拉升绕向桥侧，连续样帧未见跳切。",
+    "narrative": "无字可见纸面成山、筑城、现代塔楼与跨江交通。",
+    "sound": "试拍无声。"
+  }
+}

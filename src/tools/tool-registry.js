@@ -1,3 +1,5 @@
+import { inspectVideo } from './inspect-video.js';
+import { blenderTool } from '../render/blender-tools.js';
 import { infoForm } from './generate-form-for-info-collection.js';
 import { audioJobs } from './audio-jobs.js';
 import { batchFiles } from './batch-files.js';
@@ -29,7 +31,9 @@ export function createTools(
     ),
     presentFiles(root, fileCards, motion.canDeliver),
     motion.hyperframes,
+    blenderTool(root),
     motion.mediaProbe,
+    inspectVideo(root),
     updatePlan,
     ...(forms ? [infoForm(jobs)] : []),
     jobs.start,

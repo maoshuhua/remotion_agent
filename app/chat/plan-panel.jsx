@@ -1,40 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Circle, CircleCheck, ListChecks, LoaderCircle, PauseCircle, X } from 'lucide-react';
+import { ChevronDown, Circle, CircleCheck, CircleAlert, ListChecks, LoaderCircle, PauseCircle, X } from 'lucide-react';
 import { waiting } from '../../src/shared/info-form';
-import { latestPlan, planProgress } from '../../src/shared/plan';
+import { displayPlan, issueLabel, planHeader } from './plan-view';
 
 export function usePlanView(chat) {
   const turn = chat?.turns.at(-1);
-  const snapshot = latestPlan(turn);
+  const snapshot = displayPlan(turn);
+  const header = snapshot && planHeader(snapshot, turn.status);
   const key = snapshot && `motion-plan:${chat.id}:${chat.turns.length}`;
   const [view, setView] = useState();
-  const compact = turn?.status === waiting || (snapshot && planProgress(snapshot.plan).done);
+  const settled = turn?.status === 'done';
+  const compact = settled || turn?.status === waiting || header?.done;
   useEffect(() => {
     if (key) setView({ key, mode: sessionStorage.getItem(key) });
   }, [key]);
   const preference = view?.key === key && view?.mode;
-  const mode = preference || (compact ? 'collapsed' : 'open');
+  // An expansion during generation should not pin the final summary open.
+  const openMode = settled ? 'open-done' : 'open';
+  const mode = preference === openMode ? 'open'
+    : preference === 'hidden' ? 'hidden'
+    : preference === 'collapsed' || compact ? 'collapsed' : 'open';
   function change(next) {
-    setView({ key, mode: next });
-    sessionStorage.setItem(key, next);
+    const saved = next === 'open' ? openMode : next;
+    setView({ key, mode: saved });
+    sessionStorage.setItem(key, saved);
   }
-  return { snapshot, status: turn?.status, mode, change };
+  return { snapshot, header, status: turn?.status, mode, change };
 }
 
-export default function PlanPanel({ snapshot, status, mode, change }) {
+function stepIndicator(item, status) {
+  const issue = issueLabel(item);
+  if (issue) return { Icon: CircleAlert, label: issue, issue };
+  if (item.status === 'completed') return { Icon: CircleCheck, label: '已完成' };
+  if (item.status === 'pending') return { Icon: Circle, label: '待处理' };
+  if (status === 'running') return { Icon: LoaderCircle, label: '进行中', spin: true };
+  return { Icon: PauseCircle, label: status === waiting ? '待你确认' : '未完成' };
+}
+
+export default function PlanPanel({ snapshot, header, status, mode, change }) {
   const { plan, explanation } = snapshot;
-  const { completed, current, progress, done } = planProgress(plan);
+  const { completed, current, progress, done, title, summary } = header;
   const expanded = mode === 'open';
-  const running = status === 'running';
-  const title = status === waiting ? '待你确认' : done
-    ? '任务已完成'
-    : status === 'stopped'
-      ? '任务已停止'
-      : status === 'error'
-        ? '任务中断'
-        : running
-          ? '任务执行中'
-          : '待继续';
   const list = useRef(null);
   useEffect(() => {
     const container = list.current;
@@ -53,7 +59,7 @@ export default function PlanPanel({ snapshot, status, mode, change }) {
       <div className="planHeader">
         <button
           className="planToggle"
-          aria-label={`${progress}/${plan.length} ${title}，已完成 ${completed} 步`}
+          aria-label={`${progress}/${plan.length} ${title}，已完成 ${completed} 步${!expanded && !done ? '，' + summary : ''}`}
           aria-expanded={expanded}
           aria-controls="planSteps"
           onClick={() => change(expanded ? 'collapsed' : 'open')}
@@ -63,7 +69,7 @@ export default function PlanPanel({ snapshot, status, mode, change }) {
             {progress}/{plan.length} {title}
           </span>
           <ChevronDown className="planChevron" />
-          {!expanded && !done && <span className="planSummary">{explanation || current.step}</span>}
+          {!expanded && !done && <span className="planSummary">{summary}</span>}
         </button>
         <button
           className="planExit"
@@ -78,19 +84,18 @@ export default function PlanPanel({ snapshot, status, mode, change }) {
         {explanation && !done && <p>{explanation}</p>}
         <ol>
           {plan.map((item, i) => {
-            const active = item.status === 'in_progress';
-            const finished = item.status === 'completed';
-            const Icon = finished ? CircleCheck : !active ? Circle : running ? LoaderCircle : PauseCircle;
-            const label = finished ? '已完成' : !active ? '待处理' : running ? '进行中' : status === waiting ? '待你确认' : '未完成';
+            const { Icon, label, issue, spin } = stepIndicator(item, status);
             return (
               <li
                 key={i}
                 data-status={item.status}
+                className={issue ? 'planIssue' : undefined}
                 aria-current={!done && current === item ? 'step' : undefined}
               >
-                <Icon className={active && running ? 'spin' : undefined} role="img" aria-label={label} />
+                <Icon className={spin ? 'spin' : undefined} role="img" aria-label={label} />
                 <span aria-hidden="true">{i + 1}.</span>
                 <span>{item.step}</span>
+                {issue && <span className="planIssueLabel" aria-hidden="true">{issue}</span>}
               </li>
             );
           })}

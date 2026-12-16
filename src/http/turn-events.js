@@ -10,6 +10,12 @@ export function handleEvent(turn, e) {
     else turn.parts.push({ type: 'text', text: e.assistantMessageEvent.delta });
   } else if (e.type === 'tool_execution_start') {
     turn.parts.push({ type: 'tool', id: e.toolCallId, name: e.toolName, args: e.args, status: 'running' });
+  } else if (e.type === 'tool_execution_update' && e.toolName === 'blender') {
+    const tool = turn.parts.findLast((p) => p.id === e.toolCallId && p.status === 'running');
+    const { frame, frames } = e.partialResult?.details ?? {};
+    if (!['render', 'preview_range'].includes(tool?.args?.action) || !Number.isInteger(frame) || !Number.isInteger(frames) ||
+        frame <= 0 || frame > frames) return false;
+    tool.renderProgress = { frame, frames };
   } else if (e.type === 'tool_execution_end') {
     const tool = turn.parts.findLast((p) => p.id === e.toolCallId && p.type === 'tool');
     if (tool) {

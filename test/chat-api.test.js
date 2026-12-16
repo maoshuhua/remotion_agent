@@ -188,7 +188,7 @@ test('generated tracks and snapshots stream without present_files and restore fr
   function emit(toolCallId, toolName, args, details, isError = false) {
     call.emit({ type: 'tool_execution_start', toolCallId, toolName, args });
     const content = [{ type: 'text', text: JSON.stringify(details) }];
-    if (args.action === 'review') content.push({ type: 'image', data: 'private-base64' });
+    if (['review', 'preview', 'preview_range'].includes(args.action)) content.push({ type: 'image', data: 'private-base64' });
     call.emit({ type: 'tool_execution_end', toolCallId, result: { details, content }, isError });
   }
   const audio = { success: true, data: { local_path: '配乐.wav', size: 5, duration_ms: 890 } };
@@ -200,6 +200,12 @@ test('generated tracks and snapshots stream without present_files and restore fr
       { path: 'bad.svg', time: 2, size: 8 }, { path: 'bad.mp4', time: 3, size: 9 },
     ],
   });
+  emit('3d', 'blender', { action: 'preview' }, {
+    ok: true, sheet: 'model.png', sheetSize: 11, frames: [{ path: 'shot.png', time: 0.5, size: 7 }],
+  });
+  emit('trial', 'blender', { action: 'preview_range' }, {
+    ok: true, path: 'trial.mp4', size: 6, sheet: 'sheet.png', sheetSize: 4,
+  });
   emit('failed', 'generate_audio', {}, audio, true);
   emit('read', 'read', {}, audio);
   call.finish();
@@ -209,8 +215,9 @@ test('generated tracks and snapshots stream without present_files and restore fr
   assert.equal(last.status, 'done');
   const parts = last.changes.map(([, part]) => part);
   assert.deepEqual(parts.map((part) => part.files?.map((file) => file.preview)),
-    [undefined, ['audio'], ['image', 'image'], undefined, undefined]);
+    [undefined, ['audio'], ['image', 'image'], ['image', 'image'], ['video', 'image'], undefined, undefined]);
   assert.equal(parts[2].files[1].frameTime, 0);
+  assert.equal(parts[3].files[1].frameTime, 0.5);
   await restart();
   assert.deepEqual((await (await get(url)).json()).turns[0].parts, parts);
 
@@ -220,6 +227,8 @@ test('generated tracks and snapshots stream without present_files and restore fr
   const saved = history.turns[0].parts;
   delete saved[1].files;
   delete saved[2].files;
+  delete saved[4].files;
+  await writeFile(join(dir, 'workspace/trial.mp4'), 'sample');
   saved[2].output = '{"ok":true,"sheet":"sheet.png","frames":[{"path":"gone.png","time":0}]}\n[图片]';
   await writeFile(path, JSON.stringify(history));
   await writeFile(join(dir, 'workspace/配乐.wav'), 'sound');
@@ -227,6 +236,7 @@ test('generated tracks and snapshots stream without present_files and restore fr
   const restored = (await (await get(url)).json()).turns[0].parts;
   assert.deepEqual(restored[1].files, parts[1].files);
   assert.deepEqual(restored[2].files, [parts[2].files[0]]);
+  assert.deepEqual(restored[4].files, parts[4].files);
   assert.equal(await readFile(path, 'utf8'), JSON.stringify(history));
 });
 
@@ -522,6 +532,24 @@ test('delta SSE starts with a snapshot and sends only changed parts',async t=>{
   assert.equal(events.at(-1).timing.tools.read.calls,1);
 });
 
+test('delta SSE reports intermediate Blender frames while the tool is still running', async t => {
+  const { send, get, calls } = await fixture(t, { emitText: false });
+  const { id } = await (await send('chats', { text: 'render' })).json();
+  const call = calls[0];
+  const tool = { toolName: 'blender', toolCallId: 'model', args: { action: 'render', shot: 'cap' } };
+  call.emit({ type: 'tool_execution_start', ...tool });
+  const stream = await get('chats/' + id + '/events?delta=1');
+  const progress = { frame: 8, frames: 24 };
+  call.emit({ type: 'tool_execution_update', ...tool, partialResult: { details: progress } });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  call.emit({ type: 'tool_execution_end', ...tool, result: { content: [] } });
+  call.finish();
+  const events = (await stream.text()).trim().split('\n\n').map(s => JSON.parse(s.slice(6)));
+  assert.ok(events.some(event => event.changes?.some(([, part]) =>
+    part.status === 'running' && part.renderProgress?.frame === 8)));
+  assert.equal(events.at(-1).changes.at(-1)[1].status, 'done');
+});
+
 test('turn usage streams without text deltas, survives reconnect and stops at the turn boundary', async t => {
   const { send, get, calls, restart } = await fixture(t);
   const { id, turns } = await (await send('chats', { text: 'test' })).json();
@@ -581,4 +609,52 @@ test('legacy usage follows user messages, includes compactions and does not expo
   chat.entries.shift();
   await writeFile(file, JSON.stringify(chat));
   assert.equal((await (await get(path)).json()).turns[0].usage, undefined);
+});
+
+test('reference video is uploaded once and reused across modes, images, preview, history and integrity checks', {
+  skip: process.platform !== 'darwin' || process.arch !== 'arm64',
+}, async t => {
+  const {videoRuntime} = await import('../src/render/reference-video.js');
+  const {port,send,get,calls,dir,restart} = await fixture(t);
+  const post = (name,body) => fetch('http://127.0.0.1:'+port+'/api/videos?name='+encodeURIComponent(name),
+    {method:'POST', headers:{'content-type':'application/octet-stream'},body});
+  const clip = await videoRuntime(null, async ({job,encode})=>{
+    const path = join(job,'test.mp4');
+    await encode(['-f','lavfi','-i','testsrc2=size=192x108:rate=15:duration=1.6','-c:v','libx264',path]);
+    return readFile(path);
+  });
+  assert.equal((await post('x.exe',clip)).status,415);
+  assert.equal((await post('x.mp4',png)).status,400);
+  assert.equal((await post('../x.mp4',clip)).status,400);
+  const res=await post('参考 #1.MP4',clip);
+  assert.equal(res.status,201);
+  const video=await res.json();
+  assert.equal(video.width,192);
+  assert.equal(video.height,108);
+  assert.equal(video.fps,15);
+  assert.deepEqual(await readFile(join(dir,'workspace',video.path)),clip);
+  for (const [path,mime] of [[video.preview,'video/mp4'],[video.thumbnail,'image/jpeg']]) {
+    const result=await get('files?preview=1&path='+encodeURIComponent(path));
+    assert.equal(result.headers.get('content-type'),mime);
+    assert.ok((await result.arrayBuffer()).byteLength>0);
+  }
+  for (const mode of ['style','recreate']) {
+    const ref={id:video.id,mode,path:'../secret.mp4',duration:123};
+    const data={videos:[ref],...(mode==='style'?{text:'新主题',images:['data:image/png;base64,YWJj']}:{})};
+    const chat=await (await send('chats',data)).json();
+    const call=calls.at(-1);
+    assert.ok(call.text.includes(mode));
+    assert.ok(call.text.includes(video.path));
+    assert.ok(!call.text.includes('secret.mp4'));
+    assert.equal(call.images.length,mode==='style'?2:1);
+    assert.ok(call.images.at(-1).data.startsWith('/9j/'));
+    assert.deepEqual(chat.turns[0].videos,[{...video,mode}]);
+    call.finish();
+    await (await get('chats/'+chat.id+'/events')).text();
+    await restart();
+    assert.deepEqual((await (await get('chats/'+chat.id)).json()).turns[0].videos,chat.turns[0].videos);
+  }
+  await writeFile(join(dir,'workspace',video.path),Buffer.alloc(clip.length));
+  assert.equal((await send('chats',{text:'x',videos:[{id:video.id,mode:'style'}]})).status,400);
+  assert.equal(calls.length,2);
 });

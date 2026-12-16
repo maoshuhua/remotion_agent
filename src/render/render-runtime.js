@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { mapLimit } from '../shared/concurrency.js';
 import { spawn } from 'node:child_process';
-import { chmod, copyFile, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, rename, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { localEnvironment } from '../workspace/local-environment.js';
 
 const deps = join(import.meta.dirname, '../../node_modules');
@@ -72,7 +73,7 @@ export async function withRuntime(signal, web, task) {
       HYPERFRAMES_FFMPEG_PATH: ffmpeg,
       HYPERFRAMES_FFPROBE_PATH: ffprobe,
     };
-    function run(binary, args, json = false) {
+    function run(binary, args, json = false, { timeoutMs = 300_000, onStdout, progressLimitMs } = {}) {
       signal?.throwIfAborted();
       return new Promise((resolve, reject) => {
         const child = spawn(binary, args, { cwd: job, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -89,8 +90,15 @@ export async function withRuntime(signal, web, task) {
         }
         const abort = () => stop('操作已取消');
         signal?.addEventListener('abort', abort, { once: true });
-        const timer = setTimeout(() => stop('渲染操作超时'), 300_000);
+        const timer = setTimeout(() => stop('渲染操作超时'), timeoutMs);
+        const limit = progressLimitMs && setTimeout(() => stop('渲染操作达到总时间上限'), progressLimitMs);
         child.stdout.setEncoding('utf8').on('data', (chunk) => {
+          // Long animation renders stream progress. Keep only their diagnostic tail.
+          if (onStdout) {
+            output = (output + chunk).slice(-4000);
+            if (onStdout(chunk) === true && limit && !failure) timer.refresh();
+            return;
+          }
           output += chunk;
           if (output.length > 4_000_000) stop('渲染输出过大');
         });
@@ -102,6 +110,7 @@ export async function withRuntime(signal, web, task) {
         });
         child.on('close', (code) => {
           clearTimeout(timer);
+          if (limit) clearTimeout(limit);
           signal?.removeEventListener('abort', abort);
           if (failure) return reject(new Error(failure));
           if (json) {
@@ -126,6 +135,7 @@ export async function withRuntime(signal, web, task) {
       );
     return await task({
       job,
+      run,
       hf,
       encode: (args) => run(ffmpeg, ['-v', 'error', '-nostdin', ...args]),
       probe: (args) => run(ffprobe, ['-v', 'error', ...args], true),
@@ -133,4 +143,19 @@ export async function withRuntime(signal, web, task) {
   } finally {
     await rm(job, { recursive: true, force: true, maxRetries: 3 });
   }
+}
+
+export async function publishFile(safe, src, target) {
+  const path = await safe(target);
+  const stat = await lstat(src);
+  if (!stat.isFile() || stat.nlink !== 1 || !stat.size) throw new Error('缺少渲染产物');
+  await mkdir(dirname(path), { recursive: true });
+  const tmp = path + '.' + randomUUID();
+  try {
+    await copyFile(src, tmp);
+    await rename(tmp, path);
+  } finally {
+    await rm(tmp, { force: true });
+  }
+  return { path: target, size: stat.size };
 }

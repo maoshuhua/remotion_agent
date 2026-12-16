@@ -94,7 +94,19 @@ for (const auth of ['bearer','none']) {
       assert.equal(body.reasoning_effort, 'none');
       assert.deepEqual(body.thinking, {type: 'disabled'});
       assert.deepEqual(body.tools.map(t => t.function.name).sort(),
-        ['await_audio', 'bash', 'edit', 'generate_audio', 'hyperframes', 'media_probe', 'prepare_assets', 'present_files', 'read', 'read_many', 'update_plan', 'write', 'write_many']);
+        ['await_audio', 'bash', 'blender', 'edit', 'generate_audio', 'hyperframes', 'inspect_video', 'media_probe', 'prepare_assets', 'present_files', 'read', 'read_many', 'update_plan', 'write', 'write_many']);
+      assert.match(system[0].content, /逐镜头选择制作方式/);
+      const blender = body.tools.find(tool => tool.function.name === 'blender');
+      assert.match(system[0].content, /正式渲染优先 EEVEE 16 采样/);
+      assert.match(blender.function.description, /普通金属反光.*EEVEE 16/);
+      assert.deepEqual(blender.function.parameters.properties.cyclesReason.enum,
+        ['indirect_light', 'multiple_reflections', 'complex_refraction', 'user_request']);
+      assert.deepEqual(blender.function.parameters.properties.action.anyOf.map(option => option.const),
+        ['doctor', 'build', 'preview', 'preview_range', 'assess', 'render']);
+      const hf = body.tools.find(tool => tool.function.name === 'hyperframes');
+      assert.deepEqual(hf.function.parameters.properties.assessment, blender.function.parameters.properties.assessment);
+      assert.match(system[0].content, /两种真正不同的构图/);
+      assert.match(system[0].content, /preview_range/);
       const audio = body.tools.find(tool => tool.function.name === 'generate_audio');
       assert.deepEqual(audio.function.parameters.required.sort(), ['prompt', 'type']);
       const props = audio.function.parameters.properties;

@@ -9,15 +9,21 @@ export async function inspectMovie(file, expected, signal) {
   return withRuntime(signal, false, async ({job, probe, encode}) => {
     const input = join(job, 'input.mp4');
     await copyFile(file, input);
-    const data = await probe(['-protocol_whitelist', 'file', '-count_frames', '-show_streams', '-show_format', '-of', 'json', input]);
+    const data = await probe(['-protocol_whitelist', 'file', '-show_streams', '-show_format', '-of', 'json', input]);
     const videos = data.streams.filter(s => s.codec_type === 'video');
     const audio = data.streams.filter(s => s.codec_type === 'audio');
     const v = videos[0];
     if (!v) throw new Error('缺少视频流');
     const [n, d] = v.avg_frame_rate.split('/').map(Number);
     const brand = data.format.tags?.major_brand?.trim();
+    // Count real decoded frames without doing a second decode in ffprobe.
+    // Passthrough prevents timestamp gaps from being filled with duplicate frames.
+    const progress = await encode(['-xerror', '-protocol_whitelist', 'file', '-i', input,
+      '-map', '0:v', '-map', '0:a?', '-vsync', '0', '-progress', 'pipe:1', '-f', 'null', '-']);
+    const last = [...progress.matchAll(/^frame=\s*(\d+)$/gm)].at(-1);
+    if (!last || !/^progress=end$/m.test(progress)) throw Error('未获得完整解码帧数');
     const actual = {brand, codec: v.codec_name, width: v.width, height: v.height, fps: n/d,
-      frames: Number(v.nb_read_frames), duration: Number(data.format.duration), audio: audio.length};
+      frames: Number(last[1]), duration: Number(data.format.duration), audio: audio.length};
     const checks = {
       container: /^(isom|iso[2-9]|mp4[12]|avc1)$/.test(brand),
       video: videos.length === 1 && v.codec_name === 'h264' && ['yuv420p', 'yuvj420p'].includes(v.pix_fmt),
@@ -27,7 +33,6 @@ export async function inspectMovie(file, expected, signal) {
       duration: Math.abs(actual.duration - expected.duration) <= 1/expected.fps,
       audio: expected.silent ? !audio.length : audio.length === 1 && audio[0].codec_name === 'aac',
     };
-    await encode(['-xerror', '-protocol_whitelist', 'file', '-i', input, '-map', '0:v', '-map', '0:a?', '-f', 'null', '-']);
     return {ok: Object.values(checks).every(Boolean), actual, checks, decoded: true, sha256: await digest(input)};
   });
 }

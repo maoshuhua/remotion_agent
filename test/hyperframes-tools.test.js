@@ -88,6 +88,7 @@ test('offline HyperFrames smoke checks preview, render, revision guard and symli
   assert.deepEqual(shot.frames.map(frame => frame.size), images.map(image => image.length));
   assert.deepEqual(shot.frames.map(frame => frame.time), [0,0.5]);
   assert.notDeepEqual(images[0],images[1]);
+  await hf('assess', {project, assessment});
   const movie = await hf('render',{project});
   assert.equal((await call('media_probe',{...spec,path:movie.path})).ok,true);
   const deliver = () => call('present_files',{filepaths:[movie.path]});
@@ -133,13 +134,182 @@ test('combined workflow returns inline review, enforces revision and probes befo
   const shot = response.details;
   assert.equal(shot.ok,true,JSON.stringify(shot));
   assert.equal(shot.frames.length,3);
-  const movie = await hf('export',{project,...spec});
+  await assert.rejects(hf('export', { project, ...spec }), /assess/);
+  await assert.rejects(hf('assess', { project, assessment: { ...assessment, motion: '' } }), /motion/);
+  assert.deepEqual(shot.signals.map(s => s.time), [0,1,2]);
+  assert.ok(shot.signals[1].changedPct > 0);
+  await assert.rejects(hf('export',{project,...spec,assessment:{...assessment,decision:'revise',fixes:'fix'}}), /退回/);
+  await assert.rejects(hf('export',{project,...spec,assessment:{...assessment,lighting:''}}), /lighting/);
+  const movie = await hf('export',{project,...spec,assessment});
   assert.equal(movie.probe.decoded,true);
   assert.equal((await hf('export',{project,...spec})).cached,true);
   assert.equal(movie.ok,true);
   const deliver = ()=>call('present_files',{filepaths:[movie.path]});
   assert.equal((await deliver()).success,true);
+  const revise = await hf('assess',{project,assessment:{...assessment,decision:'revise',fixes:'提高色彩对比度'}});
+  assert.equal(revise.next,'repair');
+  await assert.rejects(hf('export',{project,...spec}),/退回/);
+  assert.equal((await deliver()).success,false);
   await appendFile(join(dir,entry),'<!-- changed -->');
   await assert.rejects(hf('export',{project,...spec}),/check/);
   assert.equal((await deliver()).success,false);
 });
+
+const assessment = {
+  decision: 'pass', composition: '方块起点靠左', depth: '背景无干扰', materials: '表面清楚',
+  lighting: '轮廓可见', motion: '从左移向右', camera: '固定', narrative: '展示位移', sound: '无声',
+};
+
+test('compose keeps the timeline contract and verifies vertical motion before inline export',
+  {skip: !mac || !process.env.HF_SMOKE}, async t => {
+    const {dir,hf,call} = await fixture(t,{aspectRatio:'9:16',durationMs:2000});
+    const spec = {width:360,height:640,duration:2,fps:24,silent:true};
+    const composition = {
+      css:'canvas{background:#153555}',
+      markup:'<canvas width="360" height="640"></canvas>',
+      animation:`const c=document.querySelector('canvas').getContext('2d');
+const at=MotionKit.route('M40 60L320 580');
+MotionKit.paint(tl,2,t=>{const p=at(t/2);c.clearRect(0,0,360,640);
+c.fillStyle='orange';c.fillRect(p.x-30,p.y-30,60,60)});`,
+    };
+    const args = { ...spec,project:'vertical',timestamps:[0,.5,1,1.9],composition };
+    await assert.rejects(hf('compose',{...args,timestamps:[2]}), /抽帧/);
+    await assert.rejects(hf('review',args),/compose/);
+    const shot=await hf('compose',args);
+    assert.equal(shot.ok,true,JSON.stringify(shot));
+    assert.match(await readFile(join(dir,shot.entry),'utf8'),/window.__timelines.main = tl/);
+    assert.equal(shot.columns,4);
+    assert.ok(shot.signals.slice(1).every(s=>s.changedPct>0));
+    const project=shot.project;
+    const movie=await hf('export',{project,...spec,assessment});
+    assert.equal(movie.probe.actual.audio,0);
+    assert.equal(movie.probe.actual.frames,48);
+    await appendFile(join(dir,shot.entry),'<!-- newer edit -->');
+    await assert.rejects(hf('export',{project,...spec,assessment}),/check/);
+    assert.equal((await call('present_files',{filepaths:[movie.path]})).success,false);
+  });
+
+test('unchecked visuals can be sent back, but can never pass or render',
+  {skip: !mac || !process.env.HF_SMOKE}, async t => {
+    const {dir,hf} = await fixture(t);
+    const {project,entry} = await hf('init',{project:'draft',width:640,height:360,duration:2});
+    const html = await readFile(join(dir,entry),'utf8');
+    const colored = html.replace('<!-- scene -->','<div class="swatch" style="background:blue;width:120px;height:120px"></div>');
+    await writeFile(join(dir,entry),colored);
+    const shot = await hf('snapshot',{project,timestamps:[0,1]});
+    assert.equal(shot.next,'check');
+    await assert.rejects(hf('assess',{project,assessment}),/check/);
+    const returned = await hf('assess',{project,assessment:{...assessment,decision:'revise',fixes:'提高明度'}});
+    assert.equal(returned.next,'repair');
+    assert.equal(JSON.parse(await readFile(join(dir,returned.path))).checked,false);
+    await assert.rejects(hf('render',{project}),/退回/);
+    await writeFile(join(dir,entry),colored.replace('background:blue','background:cyan'));
+    const fixed=await hf('snapshot',{project,timestamps:[0,1]});
+    assert.equal(fixed.previous.available,true);
+    assert.equal(fixed.previous.fixes,'提高明度');
+    await assert.rejects(hf('render',{project}),/check/);
+  });
+
+test('prepare_assets extracts uploaded image orientation, alpha channel and hex palette', {skip: !mac}, async t => {
+  const {dir, call} = await fixture(t);
+  await withRuntime(undefined, false, async ({job, encode}) => {
+    const out = join(job, 'cutout.png');
+    await encode([
+      '-f', 'lavfi', '-i', 'color=c=0xff5533@0.0:s=120x240:d=0.1,format=rgba',
+      '-vf', 'drawbox=20:30:80:180:0x22ccaa@1.0:t=fill',
+      '-frames:v', '1', out,
+    ]);
+    await copyFile(out, join(dir, 'upload.png'));
+  });
+  const res = await call('prepare_assets', {files: [{path: 'upload.png', target: 'copied/product.png'}]});
+  assert.equal(res[0].target, 'copied/product.png');
+  assert.equal(res[0].imageMeta.width, 120);
+  assert.equal(res[0].imageMeta.height, 240);
+  assert.equal(res[0].imageMeta.orientation, 'portrait');
+  assert.equal(res[0].imageMeta.hasAlpha, true);
+  assert.ok(res[0].imageMeta.palette.length >= 1);
+});
+
+test('variants validates inputs and batch-renders A/B parameterized videos with aligned comparison sheet',
+  {skip: !mac || !process.env.HF_SMOKE}, async t => {
+    const {dir, hf, call, tools} = await fixture(t);
+    const spec = {width: 480, height: 270, duration: 2, fps: 24, silent: true};
+    const composition = {
+      css: 'canvas{display:block}',
+      markup: '<canvas width="480" height="270"></canvas>',
+      animation: `const ctx = document.querySelector('canvas').getContext('2d');
+const cfg = MotionKit.variant({
+  bg: '#141b2d',
+  accent: '#ff6b4a',
+  hookStyle: 'slide',
+  title: 'AERO',
+});
+MotionKit.paint(tl, 2, t => {
+  ctx.fillStyle = cfg.bg;
+  ctx.fillRect(0, 0, 480, 270);
+  const p = MotionKit.phase(t, 0, 1.4);
+  const x = cfg.hookStyle === 'zoom' ? 190 : 40 + 300 * p;
+  const size = cfg.hookStyle === 'zoom' ? 40 + 90 * p : 90;
+  ctx.fillStyle = cfg.accent;
+  ctx.fillRect(x, 85, size, size);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px MotionSC, sans-serif';
+  ctx.fillText(cfg.title, 40, 56);
+});`,
+    };
+    const composed = await hf('compose', {...spec, project: 'abtest', timestamps: [0, 0.7, 1.8], composition});
+    assert.equal(composed.ok, true);
+    const {project, entry} = composed;
+
+    await assert.rejects(hf('check', {project, variants: [{id: 'A', label: 'A', params: {}}]}), /variants/);
+    await assert.rejects(hf('variants', {
+      ...spec, project,
+      variants: [
+        {id: 'A', label: 'A', params: {}},
+        {id: 'A', label: 'Dup', params: {}},
+      ],
+    }), /重复/);
+
+    const batchResp = await tools.get('hyperframes').execute('ab', {
+      action: 'variants',
+      project,
+      ...spec,
+      assessment,
+      timestamps: [0.2, 1.0, 1.8],
+      variants: [
+        {
+          id: 'A',
+          label: '卖点直击版',
+          summary: '暖橙滑入钩子 + 深蓝底色',
+          params: {bg: '#101a30', accent: '#ff6b4a', hookStyle: 'slide', title: 'AERO PRO'},
+        },
+        {
+          id: 'B',
+          label: '视觉悬念版',
+          summary: '青绿缩放钩子 + 暖炭底色',
+          params: {bg: '#261822', accent: '#20e3b2', hookStyle: 'zoom', title: 'PURE SILENCE'},
+        },
+      ],
+    });
+    const batch = batchResp.details;
+    assert.equal(batch.ok, true, JSON.stringify(batch));
+    assert.equal(batch.variants.length, 2);
+    assert.ok(batch.sheet);
+    assert.equal(batchResp.content[1].type, 'image');
+    assert.ok(batch.abComparison.overallDiff > 10);
+    assert.ok(batch.abComparison.openingDiff > 10);
+
+    const delivered = await call('present_files', {
+      filepaths: batch.variants.map(v => v.path),
+    });
+    assert.equal(delivered.success, true);
+    assert.deepEqual(delivered.files.map(f => f.variant), [
+      {id: 'A', label: '卖点直击版', summary: '暖橙滑入钩子 + 深蓝底色'},
+      {id: 'B', label: '视觉悬念版', summary: '青绿缩放钩子 + 暖炭底色'},
+    ]);
+
+    // Modifying the base project invalidates previously rendered variants until re-reviewed.
+    await appendFile(join(dir, entry), '<!-- base changed -->');
+    const stale = await call('present_files', {filepaths: batch.variants.map(v => v.path)});
+    assert.equal(stale.success, false);
+  });

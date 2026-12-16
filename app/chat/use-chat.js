@@ -1,5 +1,5 @@
 import { pendingForm } from '../../src/shared/info-form';
-import useImageUploads from './use-image-uploads';
+import useUploads from './use-image-uploads';
 import { useEffect, useRef, useState } from 'react';
 import { automatic } from '../../src/shared/generation-args';
 import { request } from './chat-client';
@@ -25,6 +25,9 @@ export default function useChat() {
     [offline, setOffline] = useState(false);
   const [drag, setDrag] = useState(false);
   const [enterSends, setEnterSends] = useState(true);
+  const [busyEnter, setBusyEnter] = useState('queue');
+  const [viewMode, setViewMode] = useState('chat');
+  const [inspectTarget, setInspectTarget] = useState(null);
   const editor = useRef(null),
     uploader = useRef(null),
     nav = useRef(0),
@@ -40,7 +43,7 @@ export default function useChat() {
   };
   const focus = () => requestAnimationFrame(() => editor.current?.focus());
 
-  const { images, attach, resetImages, remove, retry, uploading } = useImageUploads({
+  const { attachments, attach, resetAttachments, setVideoMode, remove, retry, uploading } = useUploads({
     config, disabled: posting || loading || !!card, setError, focus,
   });
 
@@ -62,8 +65,10 @@ export default function useChat() {
     setLoading(!!next);
     setChat(null);
     setInput('');
-    resetImages();
+    resetAttachments();
     setGenerationArgs(automatic);
+    setInspectTarget(null);
+    if (!next) setViewMode('chat');
     if (!fromHash && location.hash.slice(1) !== (next || ''))
       history.pushState(null, '', next ? '#' + next : location.pathname);
     if (!next) {
@@ -87,6 +92,7 @@ export default function useChat() {
     setDark(document.documentElement.dataset.theme === 'dark');
     setCollapsed(localStorage.getItem('motion-collapse') === '1');
     setEnterSends(localStorage.getItem('motion-enter') !== '0');
+    setBusyEnter(localStorage.getItem('motion-busy-enter') === 'steer' ? 'steer' : 'queue');
     refresh();
     const openHash = () =>
       navigate(/^#[0-9a-f-]{36}$/.test(location.hash) ? location.hash.slice(1) : null, true);
@@ -137,6 +143,7 @@ export default function useChat() {
       el.style.height = Math.min(190, el.scrollHeight) + 'px';
     }
   }, [input, id]);
+  const activeTurnCount = chat?.turns.length ?? 0;
   useEffect(() => {
     if (!running || !id) return;
     const source = new EventSource('/api/chats/' + id + '/events?delta=1');
@@ -144,13 +151,20 @@ export default function useChat() {
       const update = JSON.parse(e.data);
       setChat(c => {
         if (c?.id !== id) return c;
-        const {changes,...state} = update;
+        const {changes, queue, nextTurn, ...state} = update;
         const last = c.turns.at(-1);
         if (changes) {
           state.parts = [...last.parts];
           for (const [index,part] of changes) state.parts[index] = part;
         }
-        return {...c, turns:[...c.turns.slice(0,-1),{...last,...state}]};
+        const updatedTurns = [...c.turns.slice(0,-1), {...last, ...state}];
+        if (nextTurn) updatedTurns.push(nextTurn);
+        const nextChat = {...c, turns: updatedTurns};
+        if (queue !== undefined) {
+          if (queue.length) nextChat.queue = queue;
+          else delete nextChat.queue;
+        }
+        return nextChat;
       });
       setOffline(false);
       if (update.status !== 'running') {
@@ -160,29 +174,37 @@ export default function useChat() {
     };
     source.onerror = () => setOffline(true);
     return () => source.close();
-  }, [id, running]);
+  }, [id, running, activeTurnCount]);
 
-  async function send(turn) {
-    const text = (turn?.text ?? input).trim(),
-      pictures = turn?.images ?? images;
-    if (busy || sending.current || (!turn && uploading) || (!text && !pictures.length)) return;
+  async function send(turn, explicitMode) {
+    const isRegenerate = Boolean(turn && typeof turn === 'object' && 'parts' in turn);
+    const text = (isRegenerate ? turn.text : input).trim(),
+      items = isRegenerate ? [...turn.images, ...(turn.videos ?? [])] : attachments;
+    const pictures = items.filter(item => !item.mode);
+    const videos = items.filter(item => item.mode).map(({ id, mode }) => ({ id, mode }));
+    const blocked = isRegenerate ? busy : posting || loading || !!card;
+    if (blocked || sending.current || (!isRegenerate && uploading) || (!text && !items.length)) return;
     const ticket = nav.current;
+    const appendMode = !isRegenerate && running && id ? explicitMode || busyEnter : undefined;
     sending.current = true;
     setPosting(true);
     setError('');
     setMenu(null);
     try {
-      const settings = turn ? turn.generationArgs ?? automatic : generationArgs;
+      const settings = isRegenerate ? turn.generationArgs ?? automatic : generationArgs;
       const data = await request('chats' + (id ? '/' + id : ''), 'POST', {
-        text, images: pictures.map((image) => typeof image === 'string' ? image : { id: image.id }),
+        text,
+        images: pictures.map((image) => (typeof image === 'string' ? image : { id: image.id })),
+        videos,
         generationArgs: settings,
+        ...(appendMode ? { mode: appendMode } : {}),
       });
       if (ticket === nav.current) {
         if (!id) history.pushState(null, '', '#' + data.id);
         setChat(data);
-        if (!turn) {
+        if (!isRegenerate) {
           setInput('');
-          resetImages();
+          resetAttachments();
         }
         focus();
       }
@@ -192,6 +214,21 @@ export default function useChat() {
     } finally {
       sending.current = false;
       setPosting(false);
+    }
+  }
+
+  async function updateQueue(action, payload = {}) {
+    if (!id) return false;
+    const ticket = nav.current;
+    setError('');
+    try {
+      const data = await request('chats/' + id + '/queue', 'POST', { action, ...payload });
+      if (ticket === nav.current) setChat(data);
+      refresh();
+      return true;
+    } catch (e) {
+      if (ticket === nav.current) setError(e.message);
+      return false;
     }
   }
   // Another tab may answer or stop a waiting form while this tab has no SSE subscription.
@@ -279,25 +316,42 @@ export default function useChat() {
     },
     header: {
       toggleSidebar, setMenu, menu, config, connected, dark, toggleDark, setModal,
+      hasChat: Boolean(chat), viewMode, setViewMode,
     },
     composer: {
-      generationArgs, setGenerationArgs, planView, error, setError, images, setModal, remove, retry, editor, chat, input, posting,
-      setInput, attach, enterSends, send, uploader, uploading, config, setMenu, menu,
+      generationArgs, setGenerationArgs, planView, error, setError, attachments, setVideoMode, setModal, remove, retry, editor, chat, input, posting,
+      setInput, attach, enterSends, busyEnter, send, updateQueue, uploader, uploading, config, setMenu, menu,
       running, stopping, stop, busy, loading, card, respond,
     },
     dialogs: {
       chats, query, modal, dismiss, setQuery, navigate, manage, renaming, setRenaming, dark,
-      toggleDark, enterSends, setEnterSends,
+      toggleDark, enterSends, setEnterSends, busyEnter, setBusyEnter,
     },
     workspace: {
       collapsed, mobile, setMobile, setDrag, attach, drag, chat, loading, id, busy, send,
-      setModal, edit(turn) {
+      setModal, viewMode, inspectTarget,
+      openTrajectory(target = null) {
+        setInspectTarget(target);
+        setViewMode('trajectory');
+      },
+      clearInspectTarget: () => setInspectTarget(null),
+      edit(turn) {
         if (posting || card) return;
         setInput(turn.text);
-        resetImages(turn.images);
+        resetAttachments([...turn.images, ...(turn.videos ?? [])]);
         setError('');
         setGenerationArgs(turn.generationArgs ?? automatic);
         focus();
+      },
+      prepareAction({ text = '', openUpload = false } = {}) {
+        if (posting || card) return;
+        if (text) setInput(text);
+        setError('');
+        if (viewMode !== 'chat') setViewMode('chat');
+        focus();
+        if (openUpload && config?.vision) {
+          requestAnimationFrame(() => uploader.current?.click());
+        }
       },
     },
   };

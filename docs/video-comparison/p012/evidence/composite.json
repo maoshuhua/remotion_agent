@@ -1,0 +1,94 @@
+{
+  "revision": "75183c2edfeef994412c196648907414012a8345c13d150747d30a790897ba5d",
+  "preview": {
+    "sheet": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/sheet.png",
+    "frames": [
+      {
+        "time": 0,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-0.png",
+        "size": 1311904
+      },
+      {
+        "time": 3,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-1.png",
+        "size": 1270041
+      },
+      {
+        "time": 6,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-2.png",
+        "size": 1116742
+      },
+      {
+        "time": 9,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-3.png",
+        "size": 1163174
+      },
+      {
+        "time": 12,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-4.png",
+        "size": 1008329
+      },
+      {
+        "time": 14,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-5.png",
+        "size": 989945
+      },
+      {
+        "time": 18,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-6.png",
+        "size": 1037193
+      },
+      {
+        "time": 22,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-7.png",
+        "size": 1006955
+      },
+      {
+        "time": 26,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-8.png",
+        "size": 1097604
+      },
+      {
+        "time": 29,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-9.png",
+        "size": 1409095
+      },
+      {
+        "time": 32,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-10.png",
+        "size": 1210256
+      },
+      {
+        "time": 34,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-11.png",
+        "size": 1170988
+      },
+      {
+        "time": 36,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-12.png",
+        "size": 896217
+      },
+      {
+        "time": 37.6,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-13.png",
+        "size": 616942
+      },
+      {
+        "time": 39.958,
+        "path": "hf-jinling-b02349f7/out/75183c2edfee/9c76a16ba792/frame-14.png",
+        "size": 573125
+      }
+    ]
+  },
+  "assessment": {
+    "decision": "pass",
+    "composition": "0秒桌面卷轴居中，26秒塔尖完整，39.958秒南京两字完整且清晰。",
+    "depth": "9秒纸面与青山分层，29秒桥头、沿岸楼阁和远楼形成纵深。",
+    "materials": "6秒青色波纹覆盖纸纹，14秒灰砖、青瓦与朱柱分明。",
+    "lighting": "29秒暖光逐步转为34秒蓝色夜景和明亮窗灯。",
+    "motion": "12至14秒墙与楼依次升起，36秒散点至37.6秒收成字形。",
+    "camera": "3到6秒推进水面，18到26秒拉升，32秒转至桥侧，末段退远。",
+    "narrative": "即使去掉末尾地名也能从22秒古楼背后的高层变化读出古今演变。",
+    "sound": "环境音生成失败，40秒全片无音轨。"
+  }
+}

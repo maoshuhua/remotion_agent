@@ -1,10 +1,11 @@
 import { Type } from 'typebox';
 import { constants } from 'node:fs';
-import { copyFile, mkdir, stat } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { copyFile, mkdir, readFile, stat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { workspacePath } from '../workspace/workspace-files.js';
 import { mapLimit } from '../shared/concurrency.js';
 import { withRuntime } from '../render/render-runtime.js';
+import { extractHexPalette } from '../render/video-motion.js';
 
 export function batchFiles(root, read, write) {
   const readMany = {
@@ -68,8 +69,8 @@ export function batchFiles(root, read, write) {
       }),
     }),
     execute(id, { files }, signal) {
-      return withRuntime(signal, false, async ({ probe }) => {
-        const results = await mapLimit(files, 4, async ({ path, target }) => {
+      return withRuntime(signal, false, async ({ probe, encode, job }) => {
+        const results = await mapLimit(files, 4, async ({ path, target }, idx) => {
           try {
             signal?.throwIfAborted();
             const src = await workspacePath(root, path);
@@ -84,13 +85,43 @@ export function batchFiles(root, read, write) {
               'json',
               src,
             ]);
+            let imageMeta;
+            const stream = data.streams?.find((s) => s.width > 0 && s.height > 0);
+            if (stream && /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(path)) {
+              const { width, height, pix_fmt = '' } = stream;
+              const aspectRatio = +(width / height).toFixed(4);
+              const orientation =
+                width > height * 1.08 ? 'landscape' : height > width * 1.08 ? 'portrait' : 'square';
+              const hasAlpha = /rgba|yuva|pal8|ya|argb|abgr|bgra/i.test(pix_fmt);
+              let palette = [];
+              try {
+                const rgbPath = join(job, `asset-${idx}.rgb`);
+                await encode([
+                  '-protocol_whitelist',
+                  'file',
+                  '-i',
+                  src,
+                  '-frames:v',
+                  '1',
+                  '-vf',
+                  'scale=48:48:flags=area',
+                  '-f',
+                  'rawvideo',
+                  '-pix_fmt',
+                  'rgb24',
+                  rgbPath,
+                ]);
+                palette = extractHexPalette(await readFile(rgbPath), 5);
+              } catch {}
+              imageMeta = { width, height, aspectRatio, orientation, hasAlpha, palette };
+            }
             if (target) {
               const dst = await workspacePath(root, target);
               await mkdir(dirname(dst), { recursive: true });
               signal?.throwIfAborted();
               await copyFile(src, dst, constants.COPYFILE_EXCL);
             }
-            return { path, target, size: info.size, ...data };
+            return { path, target, size: info.size, ...data, ...(imageMeta ? { imageMeta } : {}) };
           } catch (error) {
             signal?.throwIfAborted();
             return { path, error: error.message };
