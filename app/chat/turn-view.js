@@ -2,7 +2,7 @@ import { formTool, waiting } from '../../src/shared/info-form.js';
 
 const aliases = { exec_command: 'bash', read_file: 'read', write_file: 'write', edit_file: 'edit' };
 const standalone = new Set(['generate_audio', 'await_audio', 'motion_generate_bgm', 'present_files',
-  'activate_skill', 'blender', 'hyperframes', 'inspect_video', 'media_probe', 'update_plan', formTool]);
+  'web_search', 'image_search', 'activate_skill', 'blender', 'hyperframes', 'inspect_video', 'media_probe', 'update_plan', formTool]);
 
 export function toolName(part) {
   return Object.hasOwn(aliases, part.name) ? aliases[part.name] : part.name;

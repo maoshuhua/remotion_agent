@@ -1,3 +1,4 @@
+import { searchTools } from './search.js';
 import { inspectVideo } from './inspect-video.js';
 import { blenderTool } from '../render/blender-tools.js';
 import { infoForm } from './generate-form-for-info-collection.js';
@@ -16,6 +17,8 @@ export function createTools(
     fileCards = false,
     forms = false,
     audioEnv = process.env,
+    search = {},
+    searchCache,
     generationArgs,
     jobs = audioJobs(generateAudio(root, audioEnv)),
   } = {},
@@ -24,6 +27,7 @@ export function createTools(
   const workspace = workspaceTools(root);
   return [
     ...workspace,
+    ...searchTools(root, search, searchCache),
     ...batchFiles(
       root,
       workspace.find((t) => t.name === 'read'),

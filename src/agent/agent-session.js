@@ -6,6 +6,8 @@ import {
   SessionManager,
   SettingsManager,
 } from '@earendil-works/pi-coding-agent';
+import { referenceContext } from '../search/reference-context.js';
+import { readSearchConfig } from '../search/search-config.js';
 import { readModelConfig, modelSessionOptions } from './model-config.js';
 import { generationInstructions } from '../render/generation-spec.js';
 import { audioJobs } from '../tools/audio-jobs.js';
@@ -15,7 +17,7 @@ import { createTools } from '../tools/tool-registry.js';
 import { createPlanTracker } from './plan-tracker.js';
 
 const project = resolve(import.meta.dirname, '../..');
-const VISUAL_TOOLS = new Set(['hyperframes', 'blender', 'inspect_video']);
+const VISUAL_TOOLS = new Set(['hyperframes', 'blender', 'inspect_video', 'image_search']);
 const MAX_CACHED_VISUAL_RESULTS = 4;
 const VISUAL_PRUNE_STEP = 3;
 
@@ -41,12 +43,15 @@ export function retainVisualContext(messages) {
   const latestReference = messages.findLast(
     (m) => m.role === 'toolResult' && m.toolName === 'inspect_video' && hasImagePart(m),
   );
+  const latestSearch = messages.findLast(
+    (m) => m.role === 'toolResult' && m.toolName === 'image_search' && hasImagePart(m),
+  );
   const cutoffRank = Math.floor((visualIndices.length - 2) / VISUAL_PRUNE_STEP) * VISUAL_PRUNE_STEP;
   const keepIndices = new Set(visualIndices.slice(cutoffRank));
 
   return messages.map((m, idx) => {
     if (m.role !== 'toolResult' || !VISUAL_TOOLS.has(m.toolName) || !hasImagePart(m)) return m;
-    if (keepIndices.has(idx) || m === latestPreview || m === latestReference) return m;
+    if (keepIndices.has(idx) || m === latestPreview || m === latestReference || m === latestSearch) return m;
     return { ...m, content: m.content.filter((c) => c.type !== 'image') };
   });
 }
@@ -127,6 +132,7 @@ export async function createPiAgent({
   model,
   modelEnv,
   audioEnv,
+  searchEnv,
   entries,
   effort,
   fileCards,
@@ -142,6 +148,7 @@ export async function createPiAgent({
   const agentDir = join(projectDir, '.pi-state');
   const settingsManager = SettingsManager.inMemory();
   const jobs = audioJobs(generateAudio(cwd, audioEnv ?? process.env));
+  const searchCache = new Map();
   const planTracker = createPlanTracker(resumePlan);
   const loader = new DefaultResourceLoader({
     cwd: projectDir,
@@ -158,11 +165,12 @@ export async function createPiAgent({
         planTracker.register(pi);
         pi.on('before_agent_start', () => {
           jobs.clear();
+          searchCache.clear();
         });
         pi.on('context', ({ messages }) => {
           messages = messages.filter(m => m.customType !== 'motion-form-resume');
           const pending = jobs.pending();
-          const context = [...retainVisualContext(messages)];
+          const context = [...retainVisualContext(referenceContext(messages))];
           if (pending.length)
             context.push({
               role: 'user',
@@ -189,8 +197,10 @@ export async function createPiAgent({
     systemPrompt: join(project, 'prompts', 'system.md'),
   });
   await loader.reload();
-  const customTools = createTools(cwd, { fileCards, forms, jobs, generationArgs });
   const config = model ? null : await readModelConfig(projectDir, modelEnv);
+  const search = await readSearchConfig(projectDir, searchEnv);
+  if (!(model ? model.input?.includes('image') : config?.vision)) search.image = undefined;
+  const customTools = createTools(cwd, { fileCards, forms, jobs, generationArgs, search, searchCache });
   if (config && config.effort !== 'none' && effort) config.effort = effort;
   const provider = model ? { model } : await modelSessionOptions(config, agentDir);
   const { session } = await createAgentSession({
@@ -206,6 +216,7 @@ export async function createPiAgent({
   const dispose = session.dispose.bind(session);
   session.dispose = () => {
     jobs.clear();
+    searchCache.clear();
     return dispose();
   };
   const abort = session.abort.bind(session);

@@ -432,6 +432,10 @@ pre {
   margin: 5px 0 12px;
   font-size: 12px;
 }
+.searchSources { padding-left: 20px; margin: 8px 0 0; }
+.searchSources li + li { margin-top: 8px; }
+.searchSources a { color: var(--violet); text-decoration: underline; text-underline-offset: 2px; }
+.searchSources p { margin: 4px 0 0; max-height: 8em; overflow: auto; line-height: 1.6; }
 .logPayload pre:last-child { margin-bottom: 0; }
 @media (min-width: 1041px) {
   .conversation .composerBlock,

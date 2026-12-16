@@ -21,6 +21,19 @@ export function handleEvent(turn, e) {
     if (tool) {
       tool.status = e.isError ? 'error' : 'done';
       tool.output = e.result?.content?.map((c) => (c.type === 'text' ? c.text : '[图片]')).join('\n') || '';
+      if (tool.name === 'web_search' || tool.name === 'image_search') {
+        const details = e.result?.details;
+        if (e.result?.isError) tool.status = 'error';
+        if (Array.isArray(details?.results)) {
+          tool.search = {
+            results: details.results, elapsedMs: details.elapsedMs, cached: details.cached, outcome: details.outcome,
+            attempts: details.attempts, forFile: details.forFile, index: details.index,
+          };
+          if (tool.name === 'image_search' && tool.status === 'done' && details.sheet) {
+            tool.files = deliveryFiles([{ status: 'success', path: details.sheet.path, size: details.sheet.size }]);
+          }
+        }
+      }
       if (tool.name === formTool && !e.isError && e.result?.details?.requestId) {
         const { form, requestId } = e.result.details;
         Object.assign(tool, { args: form, requestId, status: waiting });

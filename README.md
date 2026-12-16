@@ -110,6 +110,8 @@ CLI 每次启动使用独立的内存会话，文件保存在 `workspace/`。宿
 | [`present_files`](docs/tools/present-files.md) | `defineTool` | `{"filepaths":["out/logo-brand-reel.mp4"]}` |
 | [`generate_form_for_info_collection`](docs/tools/generate-form-for-info-collection.md) | Web · `defineTool` | `{"title":"选择方向","fields":[{"type":"radio","label":"风格","options":["水墨","几何"]}]}` |
 | [`update_plan`](docs/tools/update-plan.md) | `defineTool` | `{"plan":[{"step":"检查画面","status":"in_progress"},{"step":"交付成片","status":"pending"}]}` |
+| [`web_search`](docs/tools/search.md) | 腾讯 WSA 网页检索 | `{"query":"Blender EEVEE reflections site:docs.blender.org"}` |
+| [`image_search`](docs/tools/search.md) | Serper 视觉参考 | `{"query":"南京紫峰大厦","alias":"Zifeng Tower Nanjing"}` |
 | [`generate_audio` / `await_audio`](docs/tools/generate-audio.md) | `defineTool` | `{"type":"music","prompt":"明亮轻快的电子乐","duration":12,"background":true}` |
 | [`inspect_video`](docs/tools/inspect-video.md) | 视频参考分析 | `{"action":"blueprint","path":"assets/uploads/ref.mp4"}` |
 | [`hyperframes`](docs/tools/hyperframes.md) | `defineTool` | `{"action":"doctor"}` |
@@ -117,6 +119,12 @@ CLI 每次启动使用独立的内存会话，文件保存在 `workspace/`。宿
 | [`media_probe`](docs/tools/hyperframes.md) | `defineTool` | `{"path":"output.mp4","width":1920,"height":1080,"fps":30,"duration":8,"silent":true}` |
 
 `timeout` 单位为秒，读取行号从 1 开始。编辑要求每个旧字符串精确命中一次。命令返回 Pi 的 `content` 和 `structuredContent`，后者含 `output` 和 `exit_code`，执行失败也应检查 `isError`。
+
+## 搜索与视觉参考
+
+在项目根目录的 `.env` 中分别配置 `WEB_SEARCH_API_KEY` 和 `IMAGE_SEARCH_API_KEY`，其他选项见 [.env.example](.env.example)。搜图还需要 `AI_SUPPORTS_VISION=true`。缺少密钥时对应工具不注册。运行 `pnpm start` 查看启用的工具。每次搜索可能产生费用。
+
+[搜索工具](docs/tools/search.md)用于核对资料、理解外观和指导代码绘制。展开制作过程可查看来源、耗时和编号拼图。参考图不会自动进入视频工程或最终交付。
 
 ## 音频生成
 
@@ -129,7 +137,7 @@ CLI 每次启动使用独立的内存会话，文件保存在 `workspace/`。宿
 - `read`、`write`、`edit`、文件浏览和交付限制在 `workspace/`，禁止越界和链接。原有工程可按目录名继续检查和渲染。旧会话保留原始记录，向模型发送上下文时会过滤旧版技能读取结果和自动展开的正文。
 - `/skill:名称` 作为普通文本传入。原有的组件检索、组件安装和内置音效选择已移除。通过 Bash 使用 cp 复制素材、ffprobe 查看媒体信息、ffmpeg 从已有视频抽帧、zip 打包源码。
 - [Bash](src/workspace/workspace-tools.js) 直接以服务账号运行，默认目录是 `workspace/`。命令可访问网络和账号有权限读写的本机路径，包括工作区外的文件。文件工具的路径检查不限制 Bash。
-- [子进程环境](src/workspace/local-environment.js) 使用真实主目录、服务 PATH、当前 Node 所在目录和常见本地工具目录。命令以非交互方式执行，不加载交互终端的别名。服务不会把模型和音频密钥作为环境变量传给命令，这无法阻止本机命令读取有权限访问的配置文件。
+- [子进程环境](src/workspace/local-environment.js) 使用真实主目录、服务 PATH、当前 Node 所在目录和常见本地工具目录。命令以非交互方式执行，不加载交互终端的别名。服务不会把模型、搜索和音频密钥作为环境变量传给命令，这无法阻止本机命令读取有权限访问的配置文件。
 
 
 ## 批处理与性能验证

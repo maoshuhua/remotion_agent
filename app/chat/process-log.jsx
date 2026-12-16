@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import {
   Activity, Box, ChevronRight, CircleAlert, Film, ListChecks, LoaderCircle, Music, PackageCheck,
-  ScanEye, SquareTerminal, Wrench,
+  ImageIcon, ScanEye, Search, SquareTerminal, Wrench,
 } from 'lucide-react';
 import { formTool } from '../../src/shared/info-form';
 import Delivery from './delivery';
 import { toolName } from './turn-view';
 
 const labels = {
+  web_search: '搜索网页', image_search: '搜索参考图',
   bash: '执行命令', read: '读取文件', read_many: '批量读取文件', write: '写入文件',
   write_many: '批量写入文件', edit: '修改文件', prepare_assets: '准备素材', hf_assets: '查找素材',
   [formTool]: '收集信息', update_plan: '更新计划', media_probe: '视频验收',
@@ -28,6 +29,7 @@ const videoActions = {
 };
 const sounds = { music: '配乐', speech: '配音', sfx: '音效', ambience: '环境音', mixed: '混合音轨' };
 const icons = {
+  web_search: Search, image_search: ImageIcon,
   inspect_video: ScanEye, blender: Box, hyperframes: Film, media_probe: ScanEye, present_files: PackageCheck, update_plan: ListChecks,
   generate_audio: Music, await_audio: Music, motion_generate_bgm: Music, activate_skill: Wrench,
 };
@@ -74,6 +76,25 @@ function Status({ parts }) {
   if (parts.some(p => p.audio?.warning)) return <small className="warn">有提示</small>;
 }
 
+function SearchResults({ search }) {
+  if (search.outcome === 'no_relevant_reference') return <p>未找到可靠的主体参考图</p>;
+  if (search.outcome === 'empty') return <p>未找到匹配结果</p>;
+  return (
+    <ol className="searchSources">
+      {search.results.map(({ ref, title, source_url, url, snippet }) => {
+        const link = source_url || url;
+        const text = title || link || '参考图 ' + ref;
+        return (
+          <li key={ref} value={ref}>
+            {/^https?:\/\//i.test(link) ? <a href={link} target="_blank" rel="noreferrer">{text}</a> : text}
+            {snippet && <p>{snippet}</p>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function ToolPayload({ part, openTrajectory }) {
   return (
     <div className="logPayload">
@@ -90,13 +111,24 @@ function ToolPayload({ part, openTrajectory }) {
         )}
       </div>
       <pre>{JSON.stringify(part.args || {}, null, 2)}</pre>
-      {part.output && <><strong>返回结果</strong><pre>{part.output}</pre></>}
+      {part.search && part.status === 'done' ? <SearchResults search={part.search} /> : part.output && <><strong>返回结果</strong><pre>{part.output}</pre></>}
     </div>
   );
 }
 
 function toolDetail(part, nested) {
   const args = part.args || {};
+  if (part.name === 'web_search' || part.name === 'image_search') {
+    const search = part.search;
+    const count = part.name === 'image_search' ? ' 张参考图' : ' 条结果';
+    return [
+      search && part.status === 'done' && (search.results.length + count),
+      search?.attempts?.length > 1 && !search.cached && '已补搜',
+      search?.forFile,
+      search?.cached ? '已复用' : Number.isFinite(search?.elapsedMs) && (search.elapsedMs / 1000).toFixed(1) + ' 秒',
+      args.query,
+    ].filter(Boolean).join(' · ');
+  }
   if (args.action === 'assess' && args.assessment && part.status === 'done')
     return args.assessment.decision === 'pass' ? '通过' : '退回修改';
   if (part.name === 'blender') {
