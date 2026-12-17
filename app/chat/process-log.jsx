@@ -110,6 +110,7 @@ function ToolPayload({ part, openTrajectory }) {
           </button>
         )}
       </div>
+      {part.renderJobId && <div>任务 ID · <code>{part.renderJobId}</code></div>}
       <pre>{JSON.stringify(part.args || {}, null, 2)}</pre>
       {part.search && part.status === 'done' ? <SearchResults search={part.search} /> : part.output && <><strong>返回结果</strong><pre>{part.output}</pre></>}
     </div>
@@ -129,12 +130,15 @@ function toolDetail(part, nested) {
       args.query,
     ].filter(Boolean).join(' · ');
   }
-  if (args.action === 'assess' && args.assessment && part.status === 'done')
-    return args.assessment.decision === 'pass' ? '通过' : '退回修改';
+  const decision = args.action === 'assess' && args.assessment && part.status === 'done'
+    ? (args.assessment.decision === 'pass' ? '通过' : '退回修改') : undefined;
   if (part.name === 'blender') {
     const progress = part.renderProgress;
-    return progress ? `${args.shot} · ${progress.frame}/${progress.frames} 帧` : args.shot;
+    const phase = part.status === 'running' && part.renderPhase === 'queued' ? '排队中' : decision;
+    return [args.shot, phase, progress && `${progress.frame}/${progress.frames} 帧`,
+      part.renderJobId && '#' + part.renderJobId.slice(0, 8)].filter(Boolean).join(' · ');
   }
+  if (decision) return decision;
   if (nested) {
     if (typeof args.path === 'string') return args.path.split('/').pop();
     if (typeof args.command === 'string') return args.command;
@@ -149,7 +153,7 @@ function toolDetail(part, nested) {
 function Tool({ part, nested, delivered, preview, openTrajectory }) {
   const detail = toolDetail(part, nested);
   const media = part.files?.filter(f => !delivered?.has(f.path) &&
-    (f.preview === 'image' || (part.args?.action === 'preview_range' && f.preview === 'video')));
+    (f.preview === 'image' || (part.name === 'blender' && f.preview === 'video')));
   return (
     <>
       <Fold icon={!nested && icons[part.name]} title={<>

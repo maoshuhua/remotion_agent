@@ -1,5 +1,4 @@
 import { exposureMap } from './exposure.js';
-import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { executeBlender } from './blender-runtime.js';
@@ -67,7 +66,7 @@ export async function previewRange(runtime, safe, state, input, signal, onUpdate
   ];
   await encode([...source, '-vf', filters.join(','), '-frames:v', '1', 'sheet.png']);
   signal?.throwIfAborted();
-  const dir = folder + '/range-' + randomUUID();
+  const dir = folder + '/range-' + runtime.renderJobId;
   const clip = await publishFile(safe, movie, dir + '/trial.mp4');
   const image = await publishFile(safe, join(job, 'sheet.png'), dir + '/sheet.png');
   const detail = await publishFile(safe, join(job, 'detail.png'), dir + '/detail.png');

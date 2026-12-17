@@ -93,7 +93,7 @@ async function preview(runtime, safe, state, input) {
   const pixels = await readFile(join(job, 'views.raw'));
   const stride = 160 * 90;
   if (pixels.length !== stride * views.length) throw Error('关键帧曝光采样数量不匹配');
-  const prefix = folder + '/preview-' + randomUUID();
+  const prefix = folder + '/preview-' + runtime.renderJobId;
   const publish = (name) => publishFile(safe, join(job, name), prefix + '/' + name);
   const frames = [];
   for (const [i, { frame, camera }] of views.entries()) {
@@ -116,11 +116,20 @@ async function render(runtime, safe, state, signal, onUpdate) {
   const { spec, project, shot, revision } = state;
   const { width, height, fps, frames } = spec;
   const camera = state.trial.camera;
+  const src = 'assets/3d/' + shot + '-' + runtime.renderJobId + '.mp4';
   const prior = state.rendered;
   if (prior && prior.camera === camera && prior.revision === revision) {
-    const hash = await digest(await safe(prior.path)).catch(() => null);
+    // Verify the private copy, so edits to the cache source cannot change this job's output.
+    const cached = join(job, 'cached.mp4');
+    const hash = await copyFile(await safe(prior.path), cached)
+      .then(() => digest(cached)).catch(() => null);
     signal?.throwIfAborted();
-    if (hash === prior.probe.sha256) return receipt({ ...structuredClone(prior), cached: true });
+    if (hash === prior.probe.sha256) {
+      await verify(safe, state);
+      signal?.throwIfAborted();
+      const file = await publishFile(safe, cached, project + '/' + src);
+      return receipt({ ...structuredClone(prior), ...file, src, cached: true, cachedFrom: prior.renderJobId });
+    }
   }
   const space = await statfs(job);
   if (width * height * frames * 4 > space.bavail * space.bsize * 0.8)
@@ -151,9 +160,8 @@ async function render(runtime, safe, state, signal, onUpdate) {
   if (!probe.ok) throw Error('三维镜头未通过验收 ' + JSON.stringify(probe));
   await verify(safe, state);
   signal?.throwIfAborted();
-  const src = 'assets/3d/' + shot + '.mp4';
   const file = await publishFile(safe, movie, project + '/' + src);
-  state.rendered = { ok: true, ...report, revision, camera, src, ...file, duration, fps, frames, probe };
+  state.rendered = { ok: true, ...report, renderJobId: runtime.renderJobId, revision, camera, src, ...file, duration, fps, frames, probe };
   return receipt(structuredClone(state.rendered));
 }
 
@@ -200,12 +208,12 @@ export function blenderTool(root) {
       await copyFile(await safe(script), staged);
       const scriptHash = await digest(staged);
       const report = await executeBlender(runtime, { ...spec, action });
-      const folder = 'blender/' + key + '/' + randomUUID();
+      const folder = 'blender/' + key + '/' + runtime.renderJobId;
       const blend = folder + '/' + shot + '.blend';
       const file = join(runtime.job, 'scene.blend');
       const revision = await digest(file);
       await publishFile(safe, file, blend);
-      const state = { spec, folder, project, shot, script, scriptHash, revision, blend,
+      const state = { spec, folder, project, shot, script, scriptHash, revision, blend, buildJobId: runtime.renderJobId,
         camera: report.camera, cameras: report.cameras, cameraCuts: report.cameraCuts };
       await verify(safe, state);
       shots.set(key, state);
@@ -262,7 +270,7 @@ export function blenderTool(root) {
     name: 'blender',
     label: 'Blender',
     description:
-      '按镜头建模。doctor 实测环境。build 传完整 project、shot 英文短名、script 工作区相对 .py 路径、frames 总帧数、fps。产品棚拍、普通金属反光和写实镜头优先 EEVEE 16 采样，省略 engine 和 samples 即可。仅关键复杂光照、反射、折射或用户点名时选 CYCLES 并填写 cyclesReason。从空场景运行脚本，自动保存 .blend，尺寸来自工程。preview 按 framesToCheck (从 1 开始) 并排两机位。preview_range 选 camera，写 choice 理由，startFrame、endFrame 连续试拍 2–4 秒，短镜头全段。可指定 detailFrame 用正式采样复核。assess 的 assessment 必填回执 detailFrame 和 risk，结合分区曝光与拼图评审试拍，revise 需重建，pass 后 render 按所选机位渲染同版并返回无声 MP4 的工程相对 src。修改后重新 build。',
+      '按镜头建模。不同 shot 可在同一批并行调用，每次返回独立 renderJobId，合成时按 shot 引用该次返回的 src。doctor 实测环境。build 传完整 project、shot 英文短名、script 工作区相对 .py 路径、frames 总帧数、fps。产品棚拍、普通金属反光和写实镜头优先 EEVEE 16 采样，省略 engine 和 samples 即可。仅关键复杂光照、反射、折射或用户点名时选 CYCLES 并填写 cyclesReason。从空场景运行脚本，自动保存 .blend，尺寸来自工程。preview 按 framesToCheck (从 1 开始) 并排两机位。preview_range 选 camera，写 choice 理由，startFrame、endFrame 连续试拍 2–4 秒，短镜头全段。可指定 detailFrame 用正式采样复核。assess 的 assessment 必填回执 detailFrame 和 risk，结合分区曝光与拼图评审试拍，revise 需重建，pass 后 render 按所选机位渲染同版并返回无声 MP4 的工程相对 src。修改后重新 build。',
     parameters: Type.Object(
       {
         action: Type.Union(['doctor', 'build', 'preview', 'preview_range', 'assess', 'render'].map((v) => Type.Literal(v))),
@@ -298,12 +306,28 @@ export function blenderTool(root) {
       },
       { additionalProperties: false },
     ),
-    executionMode: 'sequential',
-    execute(_id, input, signal, onUpdate) {
-      return schedule(root, input.action,
-        () => withRuntime(signal, false, (runtime) => execute(runtime, input, signal, onUpdate)),
-        signal,
-      );
+    executionMode: 'parallel',
+    async execute(_id, input, signal, onUpdate) {
+      const { action, project, shot } = input;
+      const renderJobId = randomUUID();
+      const identity = { renderJobId, project, shot, action };
+      const key = project + '/' + shot;
+      const scope = action === 'doctor' ? renderJobId : join(root, key);
+      const spec = shots.get(key)?.spec;
+      const priority = spec ? spec.frames * spec.samples * (spec.engine === 'CYCLES' ? 8 : 1) : 0;
+      const update = (phase, progress) => onUpdate?.({
+        content: [], details: { ...identity, phase, ...progress },
+      });
+      await update('queued');
+      return schedule(scope, action, async () => {
+        await update('running');
+        const result = await withRuntime(signal, false, runtime =>
+          execute({ ...runtime, renderJobId }, input, signal, event => update('running', event.details)));
+        const buildJobId = action === 'doctor' ? undefined : shots.get(key)?.buildJobId;
+        Object.assign(result.details, identity, { buildJobId });
+        result.content[0].text = JSON.stringify(result.details);
+        return result;
+      }, signal, priority);
     },
   });
 }

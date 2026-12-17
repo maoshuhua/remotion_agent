@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {chmodSync, copyFileSync, existsSync, mkdirSync, renameSync, rmSync} from 'node:fs';
+import {chmodSync, copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir, tmpdir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 
@@ -20,6 +20,11 @@ export function mediaPaths() {
       copyFileSync(probe, temp);
       chmodSync(temp, 0o700);
       renameSync(temp, join(bin, 'ffprobe'));
+      if (existsSync('/usr/bin/python3')) {
+        const pyTemp = join(bin, randomUUID());
+        writeFileSync(pyTemp, '#!/bin/sh\nexec /usr/bin/python3 "$@"\n', {mode: 0o700});
+        renameSync(pyTemp, join(bin, 'python'));
+      }
       paths.push(bin);
     } catch (error) {
       // A read-only install must not prevent ordinary shell commands.

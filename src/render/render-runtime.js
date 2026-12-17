@@ -73,7 +73,7 @@ export async function withRuntime(signal, web, task) {
       HYPERFRAMES_FFMPEG_PATH: ffmpeg,
       HYPERFRAMES_FFPROBE_PATH: ffprobe,
     };
-    function run(binary, args, json = false, { timeoutMs = 300_000, onStdout, progressLimitMs } = {}) {
+    function run(binary, args, json = false, { timeoutMs = 300_000, onStdout, progressLimitMs, trimStdout = false } = {}) {
       signal?.throwIfAborted();
       return new Promise((resolve, reject) => {
         const child = spawn(binary, args, { cwd: job, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -94,9 +94,9 @@ export async function withRuntime(signal, web, task) {
         const limit = progressLimitMs && setTimeout(() => stop('渲染操作达到总时间上限'), progressLimitMs);
         child.stdout.setEncoding('utf8').on('data', (chunk) => {
           // Long animation renders stream progress. Keep only their diagnostic tail.
-          if (onStdout) {
-            output = (output + chunk).slice(-4000);
-            if (onStdout(chunk) === true && limit && !failure) timer.refresh();
+          if (onStdout || trimStdout) {
+            output = (output + chunk).slice(-8000);
+            if (onStdout?.(chunk) === true && limit && !failure) timer.refresh();
             return;
           }
           output += chunk;
@@ -127,11 +127,12 @@ export async function withRuntime(signal, web, task) {
         });
       });
     }
-    const hf = (args, json = false) =>
+    const hf = (args, json = false, options) =>
       run(
         process.execPath,
         [join(deps, 'hyperframes/bin/hyperframes.mjs'), ...args, ...(json ? ['--json'] : [])],
         json,
+        options,
       );
     return await task({
       job,

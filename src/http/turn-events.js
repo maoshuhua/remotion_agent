@@ -11,15 +11,38 @@ export function handleEvent(turn, e) {
   } else if (e.type === 'tool_execution_start') {
     turn.parts.push({ type: 'tool', id: e.toolCallId, name: e.toolName, args: e.args, status: 'running' });
   } else if (e.type === 'tool_execution_update' && e.toolName === 'blender') {
-    const tool = turn.parts.findLast((p) => p.id === e.toolCallId && p.status === 'running');
-    const { frame, frames } = e.partialResult?.details ?? {};
-    if (!['render', 'preview_range'].includes(tool?.args?.action) || !Number.isInteger(frame) || !Number.isInteger(frames) ||
-        frame <= 0 || frame > frames) return false;
+    const tool = turn.parts.findLast(p => p.name === 'blender' && p.id === e.toolCallId && p.status === 'running');
+    const { renderJobId, phase, frame, frames } = e.partialResult?.details ?? {};
+    if (!tool || (tool.renderJobId && tool.renderJobId !== renderJobId)) return false;
+    if (renderJobId && (phase === 'queued' || phase === 'running')) {
+      if (phase === 'queued' && tool.renderPhase === 'running') return false;
+      tool.renderJobId = renderJobId;
+      tool.renderPhase = phase;
+      if (frame === undefined) return true;
+    }
+    if (!['render', 'preview_range'].includes(tool.args?.action) || !Number.isInteger(frame) || !Number.isInteger(frames) ||
+        frame <= 0 || frame > frames || frame <= (tool.renderProgress?.frame ?? 0)) return false;
     tool.renderProgress = { frame, frames };
   } else if (e.type === 'tool_execution_end') {
     const tool = turn.parts.findLast((p) => p.id === e.toolCallId && p.type === 'tool');
     if (tool) {
       tool.status = e.isError ? 'error' : 'done';
+      if (tool.name === 'blender') {
+        delete tool.renderPhase;
+        const result = e.result?.details;
+        if (result?.renderJobId) {
+          if (tool.renderJobId && tool.renderJobId !== result.renderJobId) {
+            tool.status = 'error';
+            tool.output = '渲染任务 ID 不匹配，已忽略该产物';
+            return true;
+          }
+          tool.renderJobId = result.renderJobId;
+          if (!e.isError && result.ok && ['preview_range', 'render'].includes(tool.args?.action)
+              && Number.isInteger(result.frames) && result.frames > 0) {
+            tool.renderProgress = { frame: result.frames, frames: result.frames };
+          }
+        }
+      }
       tool.output = e.result?.content?.map((c) => (c.type === 'text' ? c.text : '[图片]')).join('\n') || '';
       if (tool.name === 'web_search' || tool.name === 'image_search') {
         const details = e.result?.details;

@@ -294,3 +294,38 @@ test('errors and visual inspection restore creative reasoning', async ()=>{
   assert.equal(level('export',{isError:true}),'medium');
   assert.equal(level('export'),'low');
 });
+
+test('Model gateway transparently recovers from transient ECONNRESET socket drops', {timeout: 12000}, async t => {
+  const {projectDir, file} = await makeProject(t);
+  let attempts = 0;
+  const server = createServer((req, res) => {
+    attempts++;
+    if (attempts === 1) {
+      req.socket.destroy();
+      return;
+    }
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, {'content-type': 'text/event-stream'});
+      const chunk = JSON.stringify({
+        id: 'ok', object: 'chat.completion.chunk', created: 1, model: 'test-model',
+        choices: [{index: 0, delta: {role: 'assistant', content: 'recovered'}, finish_reason: 'stop'}],
+      });
+      res.end('data: ' + chunk + '\n\ndata: [DONE]\n\n');
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {server.closeAllConnections(); server.close();});
+  await writeFile(file, [
+    'AI_MODEL=test-model',
+    'AI_BASE_URL=http://127.0.0.1:' + server.address().port + '/v1',
+    'AI_AUTH_MODE=none',
+    'AI_REASONING_EFFORT=none',
+  ].join('\n'));
+  const session = await createPiAgent({projectDir, modelEnv: {}});
+  t.after(() => session.dispose());
+  await session.prompt('ping');
+  const last = session.agent.state.messages.at(-1);
+  assert.equal(last.content[0]?.text, 'recovered', last.errorMessage);
+  assert.ok(attempts >= 2);
+});

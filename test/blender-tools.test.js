@@ -96,19 +96,28 @@ scene.camera=bpy.context.object
     const updates = [];
     const movie = (await shot('render', { revision }, undefined, (event) => updates.push(event.details)))
       .details;
-    assert.deepEqual(updates.at(-1), { frame: 6, frames: 6 });
+    assert.deepEqual(updates.slice(0, 2).map(u => u.phase), ['queued', 'running']);
+    assert.ok(updates.every(u => u.renderJobId === movie.renderJobId && u.shot === 'box'));
+    assert.equal(updates.at(-1).frame, 6);
+    assert.equal(updates.at(-1).frames, 6);
     assert.equal(movie.probe.ok, true);
     assert.equal(movie.probe.actual.frames, 6);
     assert.equal(movie.duration, 0.25);
     assert.equal(movie.path, project + '/' + movie.src);
     assert.equal((await call('present_files', { filepaths: [movie.path] })).details.success, false);
-    assert.equal((await shot('render',{revision})).details.cached, true);
+    const cached = (await shot('render',{revision})).details;
+    assert.equal(cached.cached, true);
+    assert.equal(cached.cachedFrom, movie.renderJobId);
+    assert.notEqual(cached.renderJobId, movie.renderJobId);
+    assert.notEqual(cached.path, movie.path);
+    assert.equal(cached.path, project + '/' + cached.src);
     // Changing the output invalidates the cache and starts a real cancellable render.
     const original = await readFile(join(root, movie.path));
     await appendFile(join(root, movie.path), 'stale');
+    assert.deepEqual(await readFile(join(root, cached.path)), original);
     const stop = new AbortController();
     await assert.rejects(
-      shot('render', { revision }, stop.signal, () => stop.abort()),
+      shot('render', { revision }, stop.signal, e => { if (e.details.frame) stop.abort(); }),
       /取消|aborted/,
     );
     assert.deepEqual(await readFile(join(root, movie.path)),Buffer.concat([original,Buffer.from('stale')]));
@@ -200,7 +209,10 @@ bpy.context.object.name="far"
     const trial = (await shot('preview_range', range, undefined, event => updates.push(event.details))).details;
     assert.equal(trial.samples[0].time, .75);
     assert.equal(trial.samples.at(-1).time, 2.5);
-    assert.deepEqual(updates.at(-1), { frame: 8, frames: 8 });
+    assert.deepEqual(updates.at(-1), {
+      renderJobId: trial.renderJobId, project, shot: 'box', action: 'preview_range',
+      phase: 'running', frame: 8, frames: 8,
+    });
     assert.equal(trial.probe.actual.frames, 8);
     assert.equal((await call('present_files', { filepaths: [trial.path] })).details.success, false);
     await assert.rejects(shot('assess', { assessment: { ...assessment, motion: ' ' } }), /motion/);
@@ -265,3 +277,65 @@ test('only newly completed render frames renew the default inactivity deadline',
   assert.equal(step('MOTION_FRAME=12\n'), false);
   assert.equal(messages.at(-1), 12);
 });
+
+test('parallel shots in one Blender project retain independent progress and output histories',
+  { skip: !mac || !process.env.BLENDER_SMOKE }, async t => {
+    const { root, project, shot } = await fixture(t);
+    const names = ['left', 'right'];
+    const counts = [4, 6];
+    const ids = new Set();
+    const active = new Set();
+    let peak = 0;
+    async function run(i, action, args = {}) {
+      const updates = [];
+      const result = await shot(action, { shot: names[i], ...args }, undefined, ({details}) => {
+        updates.push(details);
+        if (action === 'render' && details.phase === 'running') {
+          active.add(details.renderJobId);
+          peak = Math.max(peak, active.size);
+        }
+      });
+      const d = result.details;
+      active.delete(d.renderJobId);
+      assert.ok(d.renderJobId && !ids.has(d.renderJobId));
+      ids.add(d.renderJobId);
+      assert.equal(JSON.parse(result.content[0].text).renderJobId, d.renderJobId);
+      assert.ok(updates.every(u => u.renderJobId === d.renderJobId && u.shot === names[i] && u.project === project));
+      assert.equal(updates[0].phase, 'queued');
+      assert.equal(updates[1].phase, 'running');
+      assert.ok((d.path || d.blend || d.sheet).includes(d.renderJobId));
+      if (action === 'render' && !d.cached) {
+        assert.equal(updates.at(-1).frame, counts[i]);
+        assert.equal(d.probe.actual.frames, counts[i]);
+      }
+      return d;
+    }
+    const builds = await Promise.all(names.map(async (name, i) => {
+      const script = project + '/' + name + '.py';
+      await writeFile(join(root, script), `import bpy
+bpy.ops.mesh.primitive_cube_add(location=(${i ? 1 : -1},0,0))
+bpy.ops.object.light_add(type="POINT",location=(0,1,4))
+bpy.context.object.data.energy=500
+bpy.ops.object.camera_add(location=(0,0,8))
+scene.camera=bpy.context.object
+`);
+      const build = await run(i, 'build', { script, frames: counts[i], fps: 24, samples: 1 });
+      await run(i, 'preview', { framesToCheck: [1] });
+      const trial = await run(i, 'preview_range', { startFrame: 1, endFrame: counts[i], choice: '固定机位' });
+      await run(i, 'assess', { assessment: { ...assessment, detailFrame: trial.detailFrame } });
+      return build;
+    }));
+    const movies = await Promise.all(builds.map((b,i) => run(i, 'render', {revision:b.revision})));
+    const { availableParallelism, totalmem } = await import('node:os');
+    if (availableParallelism() >= 10 && totalmem() >= 24 * 1024 ** 3) assert.equal(peak, 2);
+    assert.notEqual(movies[0].probe.sha256, movies[1].probe.sha256);
+    for (const [i, d] of movies.entries()) {
+      assert.equal(d.buildJobId, builds[i].renderJobId);
+      assert.equal(d.path, project + '/' + d.src);
+    }
+    peak = 0;
+    const copies = await Promise.all([run(0,'render'), run(0,'render')]);
+    assert.equal(peak, 1);
+    assert.equal(new Set([...movies, ...copies].map(m => m.path)).size, 4);
+    assert.ok(copies.every(m => m.cachedFrom === movies[0].renderJobId));
+  });

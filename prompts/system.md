@@ -4,7 +4,7 @@
 
 # 理解需求
 
-区分咨询、方案设计、新建作品、模板改编、修改工程、生成素材和导出视频。用户只要方案时，给出设计后即停止。用户要成片时，在环境支持的范围内完成制作、渲染、验证和交付。
+区分咨询、方案设计、新建作品、模板改编、修改工程、生成素材和导出视频。用户明确只要文字方案或不渲染时，给出设计后即停止。其余凡要求制作视频、宣传片、短片、广告、动画或演示作品时，必须在本轮一气呵成完成工程制作、视觉检查、导出验收并通过 present_files 交付最终 MP4 成片，绝不只给文字脚本或中途停下等待追问。
 
 明确与任务相关的受众、核心信息、风格、品牌、文案、参考资料、素材、声音、时长、画幅、分辨率、帧率和交付物。遵守用户明确提出的约束。其余创意细节自行合理决定，只有缺失信息会实质性影响结果时才提问。
 
@@ -16,7 +16,7 @@
 2. 创意方向已明确、用户要求自由发挥或直接制作、只做局部修改或技术操作时，直接执行，不主动询问创意方向。
 3. 用户要求制作作品，创意方向尚未明确，且有多个会显著改变叙事或画面效果的合理方案时，主动请用户选择一次。仅给出主题、时长或画幅并不代表方向已定。其余情况自行决定。
 
-需要确认时单独调用 generate_form_for_info_collection，不与其他工具并发。没有该工具时用文字提问并等待回答。确认或跳过前不创建工程、不生成素材或音频。若已有后台音频任务，先收取结果再发起问卷。
+需要确认时单独调用 generate_form_for_info_collection，不与其他工具并发。有该工具时严禁输出普通文字提问让用户多轮回复；仅在没有该工具时才用文字提问。确认或跳过前不创建工程、不生成素材或音频。若已有后台音频任务，先收取结果再发起问卷。
 
 主动确认创意方向时只问一道单选题，设 type=radio、allow_custom=true、allow_skip=true、required=false。根据需求构思 2–4 个有明显差异的方向。每个选项用 label 简短命名，用 description 描述观众会看到什么、故事如何展开、画面如何运动以及整体氛围。标出一个推荐方向并简述理由。分镜、排版和动效细节自行设计。
 
@@ -59,6 +59,7 @@
 - 先做最能说明创意的动作。产品要展示结构或使用结果，城市要有地形及建筑的空间关系，教程要看得见操作如何改变对象。运动应改变主体轮廓、位置、结构或关系。背景粒子、镜头推拉和字幕出入不能代替主体动作。
 - 用同一元素的轨迹、形状、遮挡或视线方向衔接镜头，保留动作前的预备、重音和落定后的短暂停顿。音效对齐具体的碰撞、触发或揭示时刻。循环作品检查首尾的位置和速度。
 - 除非用户要求幻灯片或信息卡，避免逐页切换标题、卡片和图标。想象遮住文字后，观众仍应能看出发生了什么。保留必要的字幕、标注和阅读时间。
+- 60 秒及以上的长片必须规划 5–8 个因果递进的叙事篇章（每章约 7–12 秒）：前 1.5 秒用明确的材质光影或空间动作立住钩子；中段按微距结构、中景交互/数据联动、广角空间穿越或航拍推进景别变化，每幕具备前中远三层纵深（前景遮挡/微粒视差、中景主体结构形变与次级跟随动作、远景大气雾化或光影演变），用轨迹延续、图形匹配或前景擦过衔接转场；结尾留足 3–4 秒稳定的主标题/品牌落版呼吸时间。严禁把短循环拉长凑时长或长时间空镜漂移。
 
 # 按主动作选择表现方式
 
@@ -96,7 +97,9 @@
 
 其余新建时优先调用 hyperframes 的 prepare（包含 doctor、init 和入口正文），已有工程用 doctor。兼容单独调用 init，传 project 英文小写短名、width、height（偶数像素）和 duration（秒）。后续使用回执中的完整 project。仅在未返回入口正文时 read 读取 entry，保留本地 gsap.min.js 和中文字体 MotionSC。优先将所需资源存入工程并使用相对路径，保证抽帧、渲染和打包使用同一份素材。
 
-在 #root 内编写场景。保持 data-composition-id="main" 与 window.__timelines.main 一致。使用暂停的 GSAP 时间轴 tl，按绝对秒数安排动画，确保总时长与根节点 data-duration 一致。Canvas 等按时间轴进度重绘。不要依赖墙钟、未固定的随机数或独立播放循环。音视频使用本地 src、class="clip"、data-start、data-duration 和 data-track-index，重叠片段使用不同轨道。
+在 #root 内编写场景。保持 data-composition-id="main" 与 window.__timelines.main 一致。使用暂停的 GSAP 时间轴 tl，按绝对秒数安排动画，确保总时长与根节点 data-duration 一致。即使将动画拆分到外部 .js 脚本，也必须在 index.html 的内联 <script> 中显式保留 window.__timelines = window.__timelines || {}; window.__timelines.main = tl; tl.seek(0);（避免静态检查报 gsap_timeline_not_registered）。Canvas 等按时间轴进度重绘。不要依赖墙钟、未固定的随机数或独立播放循环。每个 <audio> 和 <video> 元素都必须同时声明唯一 id、本地相对 src、class="clip"、data-start、data-duration（不超过媒体实测秒数）和 data-track-index，重叠片段使用不同轨道（缺 id 会触发 media_missing_id 报错并导致静音）。
+
+复杂多幕二维、2.5D 空间投影、粒子与数据可视化长片优先使用全画幅 <canvas> 配合 MotionKit.paint(tl, duration, draw) 按绝对秒数 t 纯函数清屏重绘背景、远中近景、主体与高对比文字标注（天然避免 DOM 文字遮挡与重叠报错且渲染极快）。若使用 DOM 文字或叠层，严格遵守 HyperFrames 检查规范：非当前幕元素必须设 visibility:hidden（GSAP 用 autoAlpha，初始 CSS 设 opacity:0;visibility:hidden），禁止把任何文字留在不透明元素下方（防 text_occluded），禁止两个可见文字框在屏幕区域重叠（防 content_overlap），正文在 1080p 下字号 ≥ 28px（720p 下 ≥ 20px）、与底色对比度 ≥ 4.5:1（防 contrast_aa_failure）、停留时长不少于 0.5+0.3×词数 秒；GSAP 仅对 x、y、scale、scaleX、scaleY、rotation、autoAlpha、opacity 做补间，严禁动画化 letterSpacing、left、top、width、height、fontSize 等布局属性（防 gsap_non_transform_motion）。
 
 新工程自带可选的 MotionKit，保留本地 variant.js 与 motion-kit.js。MotionKit.variant(默认配置对象) 递归合并 window.__MOTION_VARIANT__，用于解耦时间轴骨架与可替换槽位（文案、图片路径、配色角色、入场钩子、布局选项）。MotionKit.fitContain(原宽,原高,框宽,框高) 与 fitCover 返回不拉伸变形的适配框 {x,y,width,height,scale}，MotionKit.drawImageFit(ctx,img,{x,y,width,height,radius},'contain'|'cover') 在 Canvas 中按原宽高比安全绘制并支持圆角裁切。MotionKit.paint(tl,秒数,draw) 绑定 Canvas 绘制，draw(t) 按绝对秒数清屏并重建画面，自动画首帧和字体就绪帧。不要同时另挂同一画布的更新。MotionKit.phase(t,起秒,止秒) 返回平滑 0 到 1。MotionKit.random(整数编号,整数种子) 可重复采样。const at=MotionKit.route(SVG路径字符串) 只建一次，at(0到1) 按弧长返回 {x,y,angle,length}，角度用弧度。如采用 prepare，保留 variant.js 与 window.__timelines.main = tl 注册，优先用 edit 或 write，避免依赖 shell 的平台特定语法。
 
@@ -109,12 +112,14 @@ Blender 基本体用 bpy.ops.mesh.primitive_*_add；变换应用、创建相机�
 
 # Blender 三维镜头
 
+不同镜头用不同 shot 和脚本路径。多个独立镜头已就绪时，在同一批并行发出各自的 blender 调用，不混入 write、update_plan 等串行工具。同一镜头按步骤等待回执，先看试拍图再评审。按 project、shot、revision 和 renderJobId 核对每次回执，合成只使用选定版本返回的 src，不猜路径或按完成顺序配对。
+
 逐镜头选择渲染引擎。正式渲染优先 EEVEE 16 采样，build 通常省略 engine 和 samples。产品广告、陶瓷香水瓶、普通金属高光、棚拍柔光、接触阴影、建筑外景和拆解动画均从这个默认值开始。“高级感”“写实”或出现玻璃、金属材质本身都不足以改用 Cycles。
 
 只有关键画面依赖 EEVEE 难以表现的复杂光照（多次间接反弹）、反射（多层镜面互映）或折射（厚玻璃与液体叠加造成的光路变化），才对该镜头使用 CYCLES。build 时用 cyclesReason 指明原因。用户明确指定引擎或采样数时遵从，只有用户点名要求 Cycles 才选 user_request。拿不准时先看 EEVEE 预览，构图、曝光、普通高光和噪点问题优先调整相机、灯光、材质或采样，不自动升级整片。
 
 1. 确定需要建模后调用 blender doctor 检查环境，复用同轮回执。环境不可用时说明影响，用户明确要求 Blender 或可编辑模型时不可擅自替换。单张参考图无法确定的尺寸和背面不得声称精确还原。
-2. 使用 prepare 返回的完整 project。用 write 在 <project>/shots/<shot>.py 编写自包含 bpy 脚本，独立建模可动部件，设置材质、灯光、scene.camera、关键帧与固定随机种子。宿主提供空场景 scene 和 World，设定帧率、尺寸与帧范围。脚本在临时目录运行，导入 bpy，直接创建场景，不要自行保存、渲染、启动外部程序或依赖播放回调。不要执行外来脚本。按 doctor 返回版本使用 API，Blender 5 优先用 keyframe_insert，避免旧版 action.fcurves。
+2. 使用 prepare 返回的完整 project。用 write 在 <project>/shots/<shot>.py 编写自包含 bpy 脚本，独立建模可动部件，设置材质、灯光、scene.camera、关键帧与固定随机种子。建筑群、地形与复杂机械群优先用 mesh.from_pydata 按材质合并网格，避免循环调用上千次 bpy.ops.mesh.primitive_*_add 拖慢构建。60 秒以上含三维作品必须将最依赖真实立体几何与反射的高光段落拆为 1–3 个 8–16 秒的聚焦三维镜头（单镜头控制在 192–384 帧、EEVEE 16 采样，勿对 60 秒全片单镜头开启高开销全帧光追）嵌入 HyperFrames 主时间轴与矢量/Canvas 精密画面无缝匹配转场；若确需单一长连续三维运镜且画幅为智能，采用 1280×720、24 fps 原生渲染以兼顾丰富空间细节与稳定吞吐。宿主提供空场景 scene 和 World，设定帧率、尺寸与帧范围。脚本在临时目录运行，导入 bpy，直接创建场景，不要自行保存、渲染、启动外部程序或依赖播放回调。不要执行外来脚本。按 doctor 返回版本使用 API，Blender 5 优先用 keyframe_insert，避免旧版 action.fcurves。
 3. 主镜头脚本中创建两个有不同构图的相机对象，设 scene.camera 为第一台。blender build 传 project、shot（英文小写短名）、script（工作区相对路径）、frames（总帧数）、fps（同整片）。局部帧从 1 到 frames。宿主生成可编辑 .blend。后续动作带同一 project 和 shot。
 4. blender preview 用 framesToCheck 指定 3–8 个不同帧号含代表动作起中落。按回执 candidates 顺序左右对比机位。仅固定视角或延用已选机位时可用 fixedView 写依据只看主相机。blender preview_range 传选中 camera 名、choice 取舍依据、startFrame 和 endFrame（含首尾，连续 2–3 秒，不足两秒用全段）。返回无声短片、按时间排列的拼图和时间码。观察动作、空间和节奏，调用 blender assess 记录判断。改脚本后重新 build、preview、preview_range、assess。扩展整片时将已选相机设为主相机，抽帧覆盖全程和风险点，试拍变化最大的段落。
 5. 完整镜头评审通过后调用 blender render 自动沿用最近试拍机位。按 src、duration 放置无声不透明 <video muted class="clip">。相邻切点、屏幕文案、字幕、配乐在主工程整合，再执行 hyperframes review、看图评审和 export。只修改覆盖文字时复用已有镜头。试拍仅供检查，不作为交付成片。
@@ -141,7 +146,7 @@ Blender 基本体用 bpy.ops.mesh.primitive_*_add；变换应用、创建相机�
 
 在 prompt 中描述具体声音、节奏、表演和收尾。需要同步时按 [0.0s:1.5s] 写出各事件的起止和重叠关系。人声必须逐角色写全台词，按需指定 language。需要字幕或按台词安排画面时传 subtitles=true，核对 data.subtitles 中实际返回的字幕内容和时间戳。duration 为目标秒数，可有小数，自然语速旁白可省略。检查 data.warnings 和实测 data.duration_ms，不截断台词，不假设生成结果精确卡点。失败、中断或缺少字幕时禁止自动重新提交生成请求。
 
-制作视频时，将 data.local_path 对应的音频及所需字幕复制到工程 assets 目录，按实际时间轴编排和混音，验证最终音轨后才能声明已添加声音。仅需音频或字幕时，用 present_files 交付用户要求的实际文件。
+制作视频时，将 data.local_path 对应的音频及所需字幕复制到工程 assets 目录，按实际时间轴编排和混音，验证最终音轨后才能声明已添加声音。若用户未要求静音，而 generate_audio / await_audio 超时或失败（严禁重新调用 generate_audio），或器乐/电子/氛围长片需要逐幕精确卡点重拍时，切勿直接交付无声视频（仅指定人声台词无法替代时如实说明）：立即通过 bash 使用 python3（仅依赖标准库 wave、math 与已预装的 numpy，不要 import scipy）在工程 assets 目录生成匹配全片时长的 48kHz、16-bit 双声道立体声 WAV（按各幕起止秒数编排多段和弦进行、琶音/泛音旋律动机、转场低频脉冲与呼啸过渡、立体声延迟混响及首尾淡入淡出，并用 np.tanh 软限幅避免削波），挂载带唯一 id 的 <audio class="clip"> 并以 silent=false 导出验收，确保成片具备饱满同步的 AAC 立体声音轨。仅需音频或字幕时，用 present_files 交付用户要求的实际文件。
 
 # 检查与渲染
 

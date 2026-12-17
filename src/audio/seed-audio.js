@@ -79,12 +79,23 @@ const instructions = {
   mixed: 'Mix the requested sounds into one soundtrack. Follow timing and overlaps. Perform only the specified dialogue verbatim. Never read labels, directions or timecodes aloud.',
 };
 
+function scaleTimecodes(text, scale) {
+  return text.replace(/\[\s*(\d+(?:\.\d+)?)\s*s\s*:\s*(\d+(?:\.\d+)?)\s*s\s*\]/gi, (_m, a, b) => {
+    const start = +(Number(a) * scale).toFixed(1);
+    const end = Math.max(+(start + 0.2).toFixed(1), +(Number(b) * scale).toFixed(1));
+    return `[${start}s:${end}s]`;
+  });
+}
+
 function audioPrompt({type, prompt, duration, language}) {
+  const capContinuous = (type === 'music' || type === 'ambience') && duration > 28;
+  const targetDuration = capContinuous ? 28 : duration;
+  const bodyText = capContinuous ? scaleTimecodes(prompt.trim(), 28 / duration) : prompt.trim();
   const text = [
     instructions[type],
-    duration === undefined ? '' : 'Target duration: ' + duration + ' seconds.',
+    targetDuration === undefined ? '' : 'Target duration: ' + targetDuration + ' seconds.',
     language ? 'Spoken language: ' + language + '.' : '',
-    prompt.trim(),
+    bodyText,
   ].filter(Boolean).join('\n');
   // ModelArk silently truncates overlong prompts, potentially dropping final lines.
   if (Array.from(text).length > 10000) throw new Error('含音频类型和时长说明的提示词超过 10000 字符，请缩短描述');

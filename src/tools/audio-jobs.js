@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Type } from 'typebox';
 import { limiter } from '../shared/concurrency.js';
 
-const admit = limiter(2);
+const admit = limiter(3);
 const receipt = (details) => ({ content: [{ type: 'text', text: JSON.stringify(details) }], details });
 
 export function audioJobs(audio) {

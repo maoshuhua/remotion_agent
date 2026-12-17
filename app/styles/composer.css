@@ -672,7 +672,7 @@ footer {
   background: color-mix(in srgb, #df5656 16%, var(--hover));
   color: #df5656;
 }
-@container (max-width: 440px) {
+@container (max-width: 630px) {
   .busyAltBtn span {
     display: none;
   }

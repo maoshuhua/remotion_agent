@@ -9,6 +9,13 @@ export default function useChat() {
   const [config, setConfig] = useState(null),
     [chats, setChats] = useState([]),
     [chat, setChat] = useState(null);
+  const [selection, setSelection] = useState(null);
+  const levels = config?.effortLevels ?? [];
+  const effort = selection?.model === config?.model && levels.includes(selection?.value)
+    ? selection.value : config?.effort ?? (levels.includes('medium') ? 'medium' : levels[0]);
+  function setEffort(value) {
+    setSelection({ model: config.model, value });
+  }
   const [input, setInput] = useState('');
   const [generationArgs, setGenerationArgs] = useState(automatic);
   const [collapsed, setCollapsed] = useState(false),
@@ -197,6 +204,7 @@ export default function useChat() {
         images: pictures.map((image) => (typeof image === 'string' ? image : { id: image.id })),
         videos,
         generationArgs: settings,
+        ...(levels.length && appendMode !== 'steer' ? { effort } : {}),
         ...(appendMode ? { mode: appendMode } : {}),
       });
       if (ticket === nav.current) {
@@ -319,7 +327,7 @@ export default function useChat() {
       hasChat: Boolean(chat), viewMode, setViewMode,
     },
     composer: {
-      generationArgs, setGenerationArgs, planView, error, setError, attachments, setVideoMode, setModal, remove, retry, editor, chat, input, posting,
+      effort, setEffort, generationArgs, setGenerationArgs, planView, error, setError, attachments, setVideoMode, setModal, remove, retry, editor, chat, input, posting,
       setInput, attach, enterSends, busyEnter, send, updateQueue, uploader, uploading, config, setMenu, menu,
       running, stopping, stop, busy, loading, card, respond,
     },

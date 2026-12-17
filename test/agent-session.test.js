@@ -32,7 +32,9 @@ test('Pi starts without skills and ignores legacy directories even after reload'
 });
 
 test('Pi exposes only the project tools', async t => {
-  const {tools} = await fixture(t);
+  const {session, tools} = await fixture(t);
+  assert.equal(session.agent.toolExecution, 'parallel');
+  assert.equal(tools.blender.executionMode, 'parallel');
   assert.deepEqual(Object.keys(tools).sort(), [
     'await_audio', 'bash', 'blender', 'edit', 'generate_audio', 'hyperframes', 'inspect_video', 'media_probe', 'prepare_assets', 'present_files', 'read', 'read_many', 'update_plan', 'write', 'write_many',
   ]);

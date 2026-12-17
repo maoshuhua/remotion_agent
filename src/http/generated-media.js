@@ -6,6 +6,7 @@ import { deliveryFiles } from './file-api.js';
 function mediaKind(part) {
   if (part.status !== 'done') return;
   if (['generate_audio', 'await_audio', 'motion_generate_bgm'].includes(part.name)) return 'audio';
+  if (part.name === 'blender' && part.args?.action === 'render' && part.renderJobId) return 'video';
   if (part.name === 'blender' && part.args?.action === 'preview_range') return 'trial';
   if (part.name === 'blender' && part.args?.action === 'preview') return 'image';
   if (part.name === 'hyperframes' && ['review', 'snapshot', 'compose', 'variants'].includes(part.args?.action)) return 'image';
@@ -15,6 +16,7 @@ function outputs(kind, details) {
   if (kind === 'audio' && details?.success && details.data) {
     return [{ path: details.data.local_path, size: details.data.size }];
   }
+  if (kind === 'video' && details?.ok) return [{ path: details.path, size: details.size }];
   if (kind === 'trial' && details?.ok) {
     return [
       { path: details.path, size: details.size, kind: 'video' },

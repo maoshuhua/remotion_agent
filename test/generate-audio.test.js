@@ -385,6 +385,33 @@ test('sfx and ambience use specific instructions and ignore unsolicited subtitle
   assert.equal(calls.length, 4);
 });
 
+test('60s+ continuous music caps upstream ModelArk duration hint at 28s and crossfade-loops to exact 60s WAV', async t => {
+  const {dir, call} = await setup(t);
+  await writeFile(join(dir, '.env'), 'AUDIO_API_KEY=' + secret);
+  const calls = mockArk(t, response(), tone(4));
+  const {data} = (await call({type: 'music', prompt: '宏大电影管弦电子配乐', duration: 60})).details;
+  const payload = JSON.parse(calls[0].body);
+  assert.match(payload.content[0].text, /Target duration: 28 seconds\./);
+  assert.equal(data.duration_ms, 60000);
+  assert.equal(data.requested_duration_ms, 60000);
+  assert.equal(data.adjustment, 'loop');
+});
+
+test('60s+ ambience proportionally scales [start:end] timecodes into 28s window to prevent HTTP 400', async t => {
+  const {dir, call} = await setup(t);
+  await writeFile(join(dir, '.env'), 'AUDIO_API_KEY=' + secret);
+  const calls = mockArk(t, response(), tone(4));
+  const {data} = (await call({
+    type: 'ambience',
+    duration: 60,
+    prompt: '[0s:30s] calm river water [30s:60s] evening wind fading softly',
+  })).details;
+  const text = JSON.parse(calls[0].body).content[0].text;
+  assert.match(text, /Target duration: 28 seconds\./);
+  assert.match(text, /\[0s:14s\].*\[14s:28s\]/);
+  assert.equal(data.duration_ms, 60000);
+});
+
 test('cancellation during subtitle download leaves no artifacts and does not resubmit', async t => {
   const {dir, root, call} = await setup(t);
   await writeFile(join(dir, '.env'), 'AUDIO_API_KEY=' + secret);

@@ -27,6 +27,7 @@ async function fixture(t, script) {
   const requests = [];
   const gateway = await serve(async (req, res) => {
     let json = '';
+    req.setEncoding('utf8'); // A multibyte tool description can span HTTP chunks.
     for await (const chunk of req) json += chunk;
     const body = JSON.parse(json);
     if (body.tools?.length) requests.push(body);
@@ -165,3 +166,24 @@ for (const [name, response] of [
     await assert.rejects(readFile(join(dir, 'workspace/note.txt')), {code: 'ENOENT'});
   });
 }
+
+test('video delivery guard prevents premature text stop after hyperframes prepare until MP4 is delivered', async t => {
+  const prep = call('hyperframes', {action: 'prepare', project: 'guard', width: 640, height: 360, duration: 2});
+  const fakeMp4 = call('write', {path: 'custom-final.mp4', content: 'placeholder'});
+  const presentMp4 = call('present_files', {filepaths: ['custom-final.mp4']});
+  const {run, requests} = await fixture(t, [
+    plan(initial),
+    prep,
+    '我已创建工程，接下来准备交付',
+    fakeMp4,
+    presentMp4,
+    '成片已正式交付',
+    plan(complete),
+  ]);
+  const {turn} = await run();
+  assert.equal(turn.status, 'done', turn.error);
+  assert.equal(requests.length, 7);
+  assert.match(JSON.stringify(requests[3].messages.at(-1)), /尚未通过 present_files 交付经过验收的 MP4 成片/);
+  assert.ok(turn.parts.some(p => p.name === 'present_files' && p.files?.[0]?.path === 'custom-final.mp4'));
+  assert.deepEqual(latestPlan(turn).plan, complete);
+});

@@ -28,7 +28,7 @@ export async function recordAssessment(runtime, safe, folder, evidence, assessme
     throw Error('请用 assessment.detailFrame 引用细节帧 ' + evidence.trial.detailFrame + ' 并在 risk 说明该帧最弱点及处理依据');
   const file = join(runtime.job, 'assessment.json');
   await writeFile(file, JSON.stringify({ ...evidence, assessment }, null, 2));
-  const saved = await publishFile(safe, file, folder + '/assessment-' + randomUUID() + '.json');
+  const saved = await publishFile(safe, file, folder + '/assessment-' + (runtime.renderJobId ?? randomUUID()) + '.json');
   return { ok: true, ...saved, decision, revision: evidence.revision };
 }
 

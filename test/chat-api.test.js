@@ -658,3 +658,48 @@ test('reference video is uploaded once and reused across modes, images, preview,
   assert.equal((await send('chats',{text:'x',videos:[{id:video.id,mode:'style'}]})).status,400);
   assert.equal(calls.length,2);
 });
+
+test('concurrent Blender jobs keep their IDs, progress and MP4s through out-of-order completion and reload', async t => {
+  const { send, get, calls, restart, dir } = await fixture(t);
+  const { id } = await (await send('chats', { text: 'two shots' })).json();
+  const path = 'chats/' + id;
+  const call = calls[0];
+  const tools = ['a', 'b'].map(shot => ({
+    toolName: 'blender', toolCallId: 'call-' + shot, args: { project: 'hf-film', shot, action: 'render' },
+  }));
+  const update = (i, phase, frame, renderJobId = 'job-' + i) => call.emit({
+    ...tools[i], type: 'tool_execution_update',
+    partialResult: { details: { ...tools[i].args, renderJobId, phase, frame, frames: 12 } },
+  });
+  const end = i => {
+    const details = { ...tools[i].args, renderJobId: 'job-' + i, frames: 12, ok: true,
+      path: 'hf-film/assets/3d/' + tools[i].args.shot + '-job-' + i + '.mp4', size: 9 };
+    call.emit({ ...tools[i], type: 'tool_execution_end',
+      result: { details, content: [{ type: 'text', text: JSON.stringify(details) }] } });
+  };
+  tools.forEach((tool,i) => {
+    call.emit({ ...tool, type: 'tool_execution_start' });
+    update(i, 'queued');
+  });
+  const stream = await get(path + '/events?delta=1');
+  update(0, 'running', 3);
+  update(1, 'running', 8);
+  update(0, 'running', 11, 'job-1');
+  update(1, 'running', 2);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const parts = async () => (await (await get(path)).json()).turns[0].parts.filter(p => p.name === 'blender');
+  assert.deepEqual((await parts()).map(p => [p.renderJobId, p.renderProgress.frame]), [['job-0',3],['job-1',8]]);
+  end(1);
+  const checkpoint = JSON.parse(await readFile(join(dir, '.pi-state/chats', id + '.json')));
+  assert.equal(checkpoint.turns[0].parts.at(-1).files[0].path, 'hf-film/assets/3d/b-job-1.mp4');
+  update(0, 'running', 10);
+  end(0);
+  call.finish();
+  const events = (await stream.text()).trim().split('\n\n').map(line => JSON.parse(line.slice(6)));
+  assert.ok(events[0].parts.some(p => p.renderPhase === 'queued'));
+  assert.ok(events.some(e => e.changes?.some(([,p]) => p.renderJobId === 'job-1' && p.renderProgress?.frame === 8)));
+  await restart();
+  assert.deepEqual((await parts()).map(p => [p.renderJobId,p.renderProgress.frame,p.files[0].path]), [
+    ['job-0',12,'hf-film/assets/3d/a-job-0.mp4'], ['job-1',12,'hf-film/assets/3d/b-job-1.mp4'],
+  ]);
+});

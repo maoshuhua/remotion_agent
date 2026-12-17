@@ -16,8 +16,9 @@ import { compareMotion } from './video-motion.js';
 import { limiter, mapLimit } from '../shared/concurrency.js';
 import { availableParallelism, totalmem } from 'node:os';
 
-const renderSlot = limiter(1);
-const reviewSlots = limiter(2);
+const highCapacityHost = availableParallelism() >= 10 && totalmem() >= 24 * 1024 ** 3;
+const renderSlot = limiter(highCapacityHost ? 3 : 1);
+const reviewSlots = limiter(highCapacityHost ? 3 : 2);
 export function renderWorkers(value = process.env.HF_RENDER_WORKERS) {
   if (/^[1-6]$/.test(value)) return Number(value);
   return availableParallelism() >= 6 && totalmem() >= 12 * 1024 ** 3 ? 2 : 1;
@@ -257,7 +258,7 @@ export function motionTools(root, workspacePath, generationArgs) {
                   String(fps),
                   '--workers',
                   String(renderWorkers()),
-                ]);
+                ], false, { timeoutMs: 1_200_000, trimStdout: true });
                 const paramHash = createHash('sha256').update(script).digest('hex').slice(0, 8);
                 const stem = `${project}/out/variant-${v.id}-${revision.slice(0, 12)}-${paramHash}-${fps}`;
                 const published = await publish(outMp4, stem + '.mp4');
@@ -488,7 +489,7 @@ export function motionTools(root, workspacePath, generationArgs) {
               String(fps),
               '--workers',
               String(renderWorkers()),
-            ]);
+            ], false, { timeoutMs: 1_200_000, trimStdout: true });
             const { path } = await publish(output, project + '/out/' + revision.slice(0, 12) + '-' + fps + '.mp4');
             return result({ ok: true, revision, path, next: 'media_probe' });
           }),

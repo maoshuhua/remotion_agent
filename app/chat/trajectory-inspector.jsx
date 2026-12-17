@@ -966,6 +966,9 @@ export default function TrajectoryInspector({
                 <dt>耗时</dt>
                 <dd>{record.status === 'running' ? '执行中…' : formatDuration(record.durationMs)}</dd>
               </div>
+              {record.tool?.renderJobId && (
+                <div><dt>渲染任务 ID</dt><dd>{record.tool.renderJobId}</dd></div>
+              )}
               {record.tool?.renderProgress && (
                 <div>
                   <dt>渲染进度</dt>

@@ -5,6 +5,22 @@ import {parseEnv} from 'node:util';
 import {ModelRuntime} from '@earendil-works/pi-coding-agent';
 import {getApiProvider} from '@earendil-works/pi-ai/compat';
 
+const levels = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+function supportedEfforts(id, override, effort) {
+  if (override) {
+    const options = [...new Set(override.split(',').map(v => v.trim()))];
+    if (options.some(v => !levels.includes(v)) || (effort && !options.includes(effort))) {
+      throw new Error('AI_REASONING_LEVELS 无效或缺少默认推理级别');
+    }
+    return options;
+  }
+  // The gateway's chat endpoint advertises fewer levels than the Codex catalog.
+  if (id === 'gpt-6.3-astra') return ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+  if (id === 'deepseek-flash') return ['none', 'low', 'high', 'max'];
+  return [];
+}
+
 export async function readModelConfig(projectDir, env = process.env) {
   const explicitFile = env.AI_ENV_FILE || env.PAVO_MODEL_ENV_FILE;
   const file = explicitFile ? resolve(explicitFile) : join(projectDir, '.env');
@@ -46,6 +62,8 @@ export async function readModelConfig(projectDir, env = process.env) {
     }
     return n;
   }
+  const effort = choice('REASONING_EFFORT', levels);
+  const effortLevels = supportedEfforts(id, value('REASONING_LEVELS'), effort);
   const bearer = choice('AUTH_MODE', ['bearer', 'none'], 'bearer') === 'bearer';
   const key = bearer ? value('API_KEY') : undefined;
   if (bearer && !key) throw new Error('模型配置缺少 AI_API_KEY');
@@ -54,9 +72,9 @@ export async function readModelConfig(projectDir, env = process.env) {
     vision: choice('SUPPORTS_VISION', ['true', 'false'], 'false') === 'true',
     temperature: number('TEMPERATURE', 0.2, 0, 2),
     maxTokens: number('MAX_OUTPUT_TOKENS', 8192, 1, 1000000),
-    timeoutMs: number('TIMEOUT_MS', 300000, 1000, 1200000),
-    effort: choice('REASONING_EFFORT', ['none', 'minimal', 'low', 'medium', 'high', 'xhigh']),
-    finishEffort: choice('FINISH_EFFORT', ['none','minimal','low','medium','high','xhigh']),
+    timeoutMs: number('TIMEOUT_MS', 600000, 1000, 1800000),
+    effort, effortLevels,
+    finishEffort: choice('FINISH_EFFORT', levels),
     dynamicEffort: choice('DYNAMIC_EFFORT', ['auto', 'true', 'false'], 'auto'),
     promptCache: choice('PROMPT_CACHE', ['auto', 'anthropic', 'openai', 'none'], 'auto'),
     parallel: choice('PARALLEL_TOOL_CALLS', ['true','false'], 'true') === 'true',
@@ -64,7 +82,7 @@ export async function readModelConfig(projectDir, env = process.env) {
   };
 }
 
-const EPHEMERAL_REMINDER_RE = /^(后台音频状态 |本轮最新计划（仅为状态数据）|仅核对本轮计划。)/;
+const EPHEMERAL_REMINDER_RE = /^(后台音频状态 |本轮最新计划（仅为状态数据）|仅核对本轮计划。|尚未通过 present_files 交付经过验收的 MP4 成片。)/;
 
 function messageText(message) {
   if (!message) return '';
@@ -180,20 +198,44 @@ export async function modelSessionOptions(config, agentDir) {
           const body = (await options?.onPayload?.(payload, current)) ?? payload;
           if (cacheFormat === 'anthropic') anchorConversationCacheBreakpoint(body.messages);
           const level = useDynamicEffort ? reasoningLevel(config, context.messages, body.tools) : effort;
-          if (level) body.reasoning_effort = level;
+          if (id === 'deepseek-flash' && level === 'none') delete body.reasoning_effort;
+          else if (level) body.reasoning_effort = level;
           if (level && /^deepseek/i.test(id)) body.thinking = {type: level === 'none' ? 'disabled' : 'enabled'};
           if (tier) body.service_tier = tier;
           if (body.tools) body.parallel_tool_calls = config.parallel ?? true;
           return body;
         },
-        fetch(input, init) {
+        async fetch(input, init) {
           const headers = new Headers(init?.headers);
           if (!key) headers.delete('authorization');
           if (sessionId) {
             if (!headers.has('x-session-id')) headers.set('x-session-id', sessionId);
             if (!headers.has('x-session-affinity')) headers.set('x-session-affinity', sessionId);
           }
-          return fetch(input, {...init, headers, redirect: 'error'});
+          const delays = [350, 1000, 2400];
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await fetch(input, {...init, headers, redirect: 'error'});
+            } catch (err) {
+              const causeCode = err?.cause?.code ?? '';
+              const msg = `${err?.message ?? ''} ${causeCode} ${err?.cause?.message ?? ''}`;
+              const isRefused = /ECONNREFUSED/i.test(msg);
+              const transientSocket = !isRefused &&
+                /(ECONNRESET|ETIMEDOUT|EPIPE|UND_ERR_SOCKET|UND_ERR_CONNECT_TIMEOUT|socket hang up|fetch failed)/i.test(msg);
+              if (init?.signal?.aborted || !transientSocket || attempt >= delays.length) throw err;
+              await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                  init?.signal?.removeEventListener('abort', onAbort);
+                  resolve();
+                }, delays[attempt] + Math.floor(Math.random() * 250));
+                const onAbort = () => {
+                  clearTimeout(timer);
+                  reject(init.signal.reason ?? err);
+                };
+                init?.signal?.addEventListener('abort', onAbort, {once: true});
+              });
+            }
+          }
         },
       });
     },
@@ -201,5 +243,5 @@ export async function modelSessionOptions(config, agentDir) {
   // Pi needs a runtime credential even when the local gateway accepts anonymous requests.
   await modelRuntime.setRuntimeApiKey(provider, key || 'anonymous');
   return {modelRuntime, model: modelRuntime.getModel(provider, id),
-    thinkingLevel: !effort || effort === 'none' ? 'off' : effort};
+    thinkingLevel: !effort || effort === 'none' ? 'off' : effort === 'max' ? 'xhigh' : effort};
 }

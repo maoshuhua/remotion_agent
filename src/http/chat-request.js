@@ -59,8 +59,12 @@ export function parseTurn(data, config) {
       fail(400, '图片格式不支持');
     }
   }
-  const effort = config.effort === 'none' ? 'none' : data.effort || config.effort || 'medium';
-  if (!['none', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(effort)) fail(400, '推理等级无效');
+  const levels = config.effortLevels;
+  const effort = levels?.length
+    ? data.effort ?? config.effort ?? (levels.includes('medium') ? 'medium' : levels[0])
+    : config.effort === 'none' ? 'none' : data.effort || config.effort || 'medium';
+  const allowed = levels?.length ? levels : ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+  if (!allowed.includes(effort)) fail(400, '当前模型不支持该推理级别');
   const { generationArgs = automatic } = data;
   if (!generationArgs || typeof generationArgs !== 'object' || Array.isArray(generationArgs))
     fail(400, '视频设置无效');

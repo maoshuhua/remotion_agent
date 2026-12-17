@@ -111,7 +111,7 @@ export async function createChatApi(projectDir, createSession = createPiAgent) {
       images: resolved.attachments,
       ...(item.videos?.length ? { videos: item.videos } : {}),
       ...(item.generationArgs ? { generationArgs: item.generationArgs } : {}),
-      effort: item.effort,
+      effort: turn.effort,
       status: 'pending',
       timestamp: Date.now(),
     });
@@ -185,8 +185,12 @@ export async function createChatApi(projectDir, createSession = createPiAgent) {
             starts.delete(e.toolCallId);
           }
           if (session.planTracker?.answer && e.type === 'message_update') return;
-          if ((steerDelivered || assistant || compacted || handleEvent(turn, e)) && !job.timer) {
-            job.timer = setTimeout(publish, 45);
+          const changed = steerDelivered || assistant || compacted || handleEvent(turn, e);
+          if (changed && !job.timer) job.timer = setTimeout(publish, 45);
+          // Keep completed shots recoverable even while siblings are still rendering.
+          if (changed && e.toolName === 'blender' &&
+              (e.type === 'tool_execution_end' || e.partialResult?.details?.phase === 'queued')) {
+            store.save(chat);
           }
         });
         if (materials) {
@@ -312,6 +316,7 @@ export async function createChatApi(projectDir, createSession = createPiAgent) {
           model: config?.id,
           vision: !!config?.vision,
           effort: config?.effort,
+          effortLevels: config?.effortLevels,
           chats: store.list(),
         });
       }
@@ -326,8 +331,8 @@ export async function createChatApi(projectDir, createSession = createPiAgent) {
         const version = (part) =>
           part.type === 'steer'
             ? 'steer/' + part.status
-            : part.renderProgress
-              ? part.status + '/' + part.renderProgress.frame
+            : part.renderJobId || part.renderProgress
+              ? [part.status, part.renderJobId, part.renderPhase, part.renderProgress?.frame].join('/')
               : part.status ?? part.text?.length;
         let previous;
         let sawQueue = Boolean(currentChat.queue?.length);

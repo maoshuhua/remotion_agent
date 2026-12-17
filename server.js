@@ -9,11 +9,9 @@ const dev = process.argv.includes('--dev');
 if (dev) process.env.MOTION_DEV = '1';
 const hostname = '127.0.0.1';
 const port = Number(process.env.PORT || 3100);
-const app = next({ dev, hostname, port, webpack: true, dir: import.meta.dirname });
-const handle = app.getRequestHandler();
-await app.prepare();
-const api = await createChatApi(import.meta.dirname, options => createPiAgent({ ...options, searchEnv }));
 const hosts = new Set([hostname + ':' + port, 'localhost:' + port]);
+let handle;
+let api;
 const server = createServer(async (req, res) => {
   const host = req.headers.host;
   const origin = req.headers.origin;
@@ -28,7 +26,24 @@ const server = createServer(async (req, res) => {
     res.writeHead(403).end();
     return;
   }
+  if (!api || !handle) {
+    res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: '服务正在启动，请稍候重试' }));
+    return;
+  }
   if (req.url.startsWith('/api/')) return api(req, res);
   return handle(req, res);
 });
-server.listen(port, hostname, () => console.log('Motion Agent http://' + hostname + ':' + port));
+// Bind the socket before preparing Next.js or sweeping chat state so duplicate launches fail fast.
+await new Promise((resolve, reject) => {
+  server.once('error', reject);
+  server.listen(port, hostname, () => {
+    server.removeListener('error', reject);
+    resolve();
+  });
+});
+const app = next({ dev, hostname, port, webpack: true, dir: import.meta.dirname });
+handle = app.getRequestHandler();
+await app.prepare();
+api = await createChatApi(import.meta.dirname, options => createPiAgent({ ...options, searchEnv }));
+console.log('Motion Agent http://' + hostname + ':' + port);

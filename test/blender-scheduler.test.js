@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { blenderScheduler } from '../src/render/blender-scheduler.js';
 
 for (const parallel of [true, false]) {
-  test('render admission keeps workspace and final outputs serial, parallel=' + parallel, async () => {
+  test('one render slot serializes final outputs and protects each shot, separate preview slot=' + parallel, async () => {
     const run = blenderScheduler(parallel);
     const release = Promise.withResolvers();
     const entered = Promise.withResolvers();
@@ -30,3 +30,21 @@ for (const parallel of [true, false]) {
     assert.equal(await run('a','doctor',()=>true),true);
   });
 }
+
+test('blenderScheduler prioritizes shorter queued renders ahead of longer renders (SJF)', async () => {
+  const run = blenderScheduler(true);
+  const gate = Promise.withResolvers();
+  const entered = Promise.withResolvers();
+  const order = [];
+  const first = run('p1', 'render', async () => {
+    entered.resolve();
+    await gate.promise;
+    order.push('first');
+  }, undefined, 1000);
+  await entered.promise;
+  const heavy = run('p2', 'render', () => order.push('heavy-1440'), undefined, 1440 * 16);
+  const light = run('p3', 'render', () => order.push('light-240'), undefined, 240 * 16);
+  gate.resolve();
+  await Promise.all([first, heavy, light]);
+  assert.deepEqual(order, ['first', 'light-240', 'heavy-1440']);
+});

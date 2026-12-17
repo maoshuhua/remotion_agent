@@ -63,7 +63,8 @@ export function generateAudio(root, env) {
       if ((args.subtitles || args.language) && type !== 'speech' && type !== 'mixed') {
         throw new Error('仅 speech 和 mixed 可指定人声语言或请求字幕');
       }
-      const timeout = AbortSignal.timeout(600_000);
+      const timeoutMs = Number(env?.AUDIO_TIMEOUT_MS) > 0 ? Number(env.AUDIO_TIMEOUT_MS) : 75_000;
+      const timeout = AbortSignal.timeout(timeoutMs);
       const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
       stop.throwIfAborted();
       const base = 'assets/audio/' + type + '-' + randomUUID();

@@ -127,6 +127,75 @@ function resumeContext(messages, projectDir) {
   }).filter(Boolean);
 }
 
+function createVideoDeliveryGuard() {
+  const guardType = 'motion-delivery-guard';
+  const callArgs = new Map();
+  let activeVideoWork = false;
+  let deliveredMp4 = false;
+  let checkCount = 0;
+  let lastCheckOk = true;
+  let nudges = 0;
+  return {
+    register(pi) {
+      pi.on('before_agent_start', () => {
+        callArgs.clear();
+        activeVideoWork = false;
+        deliveredMp4 = false;
+        checkCount = 0;
+        lastCheckOk = true;
+        nudges = 0;
+      });
+      pi.on('tool_execution_start', ({ toolCallId, args }) => {
+        callArgs.set(toolCallId, args);
+      });
+      pi.on('tool_execution_end', ({ toolCallId, toolName, result, isError }) => {
+        const args = callArgs.get(toolCallId);
+        callArgs.delete(toolCallId);
+        if (toolName === 'hyperframes') {
+          const action = args?.action;
+          if (['prepare', 'compose', 'review', 'snapshot', 'render', 'export', 'variants'].includes(action)) {
+            activeVideoWork = true;
+          }
+          if (['compose', 'review', 'check'].includes(action)) {
+            checkCount++;
+            lastCheckOk = !isError && !result?.isError && result?.details?.ok === true;
+          }
+        } else if (toolName === 'blender' && ['build', 'preview', 'preview_range', 'render'].includes(args?.action)) {
+          activeVideoWork = true;
+        } else if (toolName === 'present_files' && !isError && !result?.isError) {
+          const files = result?.details?.files;
+          if (Array.isArray(files) && files.some((f) => f?.status === 'success' && /\.mp4$/i.test(f.path || ''))) {
+            deliveredMp4 = true;
+          }
+        }
+      });
+      pi.on('context', ({ messages }) => ({
+        messages: messages.filter((m) => m.customType !== guardType || m === messages.at(-1)),
+      }));
+      pi.on('agent_before_settle', (event) => {
+        if (event.outcome !== 'completed' || !activeVideoWork || deliveredMp4 || nudges >= 2) return;
+        if (checkCount >= 3 && !lastCheckOk) return;
+        const last = event.context.llmMessages.at(-1);
+        if (last?.role !== 'assistant' || last.stopReason !== 'stop') return;
+        nudges++;
+        return {
+          continue: true,
+          entries: [
+            ...event.entries,
+            {
+              type: 'custom_message',
+              customType: guardType,
+              display: false,
+              content:
+                '尚未通过 present_files 交付经过验收的 MP4 成片。请勿中途停止或发起文字追问，立即在检查预算内完成剩余制作、hyperframes review/export 验收，并调用 present_files 交付最终 MP4 视频后再输出总结。',
+            },
+          ],
+        };
+      });
+    },
+  };
+}
+
 export async function createPiAgent({
   projectDir = project,
   model,
@@ -146,9 +215,17 @@ export async function createPiAgent({
   const cwd = await realpath(workspace);
   if (cwd !== workspace) throw new Error('Expected a real workspace directory');
   const agentDir = join(projectDir, '.pi-state');
-  const settingsManager = SettingsManager.inMemory();
+  const settingsManager = SettingsManager.inMemory({
+    retry: {
+      enabled: true,
+      maxRetries: 6,
+      baseDelayMs: 2500,
+      provider: { maxRetries: 3, maxRetryDelayMs: 60000 },
+    },
+  });
   const jobs = audioJobs(generateAudio(cwd, audioEnv ?? process.env));
   const searchCache = new Map();
+  const deliveryGuard = createVideoDeliveryGuard();
   const planTracker = createPlanTracker(resumePlan);
   const loader = new DefaultResourceLoader({
     cwd: projectDir,
@@ -162,6 +239,7 @@ export async function createPiAgent({
     // Pi appends the model description separately from the prompt template.
     extensionFactories: [
       (pi) => {
+        deliveryGuard.register(pi);
         planTracker.register(pi);
         pi.on('before_agent_start', () => {
           jobs.clear();
@@ -201,7 +279,10 @@ export async function createPiAgent({
   const search = await readSearchConfig(projectDir, searchEnv);
   if (!(model ? model.input?.includes('image') : config?.vision)) search.image = undefined;
   const customTools = createTools(cwd, { fileCards, forms, jobs, generationArgs, search, searchCache });
-  if (config && config.effort !== 'none' && effort) config.effort = effort;
+  if (config && effort && (config.effort !== 'none' || config.effortLevels.includes(effort))) {
+    config.effort = effort;
+    if (config.effortLevels.length) config.dynamicEffort = 'false';
+  }
   const provider = model ? { model } : await modelSessionOptions(config, agentDir);
   const { session } = await createAgentSession({
     cwd,

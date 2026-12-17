@@ -1,13 +1,14 @@
 import { Attachments, UploadMenu } from './image-uploads';
 import { ArrowUp, CornerDownLeft, X, Square, LoaderCircle, ListChecks, ListPlus } from 'lucide-react';
 import VideoSettings from './video-settings';
+import EffortPicker from './effort-picker';
 import InfoForm from './info-form';
 import PlanPanel from './plan-panel';
 import IconButton from './icon-button';
 import QueueDock from './queue-dock';
 
 export default function Composer({
-  generationArgs, setGenerationArgs, planView, error, setError, attachments, setVideoMode, setModal, remove, retry, editor, chat, input, posting,
+  effort, setEffort, generationArgs, setGenerationArgs, planView, error, setError, attachments, setVideoMode, setModal, remove, retry, editor, chat, input, posting,
   setInput, attach, enterSends, busyEnter = 'queue', send, updateQueue, uploader, uploading, config, setMenu, menu,
   running, stopping, stop, busy, loading, card, respond, compact = false,
 }) {
@@ -103,6 +104,12 @@ export default function Composer({
           <UploadMenu {...{ uploader, attach, menu, setMenu }} vision={config?.vision} disabled={posting || loading} />
           <span className="divider" />
           <VideoSettings {...{ generationArgs, setGenerationArgs, menu, setMenu }} disabled={posting || loading} />
+          {config?.effortLevels?.length > 1 && (
+            <EffortPicker
+              levels={config.effortLevels} value={effort} onChange={setEffort}
+              open={menu === 'effort'} setMenu={setMenu} running={running} disabled={posting || loading}
+            />
+          )}
           <div className="spacer" />
           {planView.snapshot && planView.mode === 'hidden' && (
             <IconButton label="查看任务计划" onClick={() => planView.change('open')}>

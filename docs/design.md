@@ -110,7 +110,7 @@ flowchart TB
 | 工作区基础 | `read`、`write`、`edit`、`bash` | `read` 并行，其余串行 | [工作区与批量文件工具](tools/batch-files.md) |
 | 批量与素材 | `read_many`、`write_many`、`prepare_assets` | `read_many` 并行，其余串行 | [工作区与批量文件工具](tools/batch-files.md) |
 | 流程与交互 | `update_plan`、`generate_form_for_info_collection`（仅 Web）、`present_files` | 串行（问卷独占批次） | [计划](tools/update-plan.md) · [人工选择](tools/generate-form-for-info-collection.md) · [文件交付](tools/present-files.md) |
-| 2D / 3D 渲染与验收 | `hyperframes`、`blender`、`media_probe` | 串行（内部受信号量限流） | [HyperFrames](tools/hyperframes.md) · [Blender](tools/blender.md) |
+| 2D / 3D 渲染与验收 | `hyperframes`、`blender`、`media_probe` | Blender 按镜头并行，其余串行 | [HyperFrames](tools/hyperframes.md) · [Blender](tools/blender.md) |
 | 视频分析 | `inspect_video` | 默认调度（内部 2 路限流） | [参考视频分析](tools/inspect-video.md) |
 | 音频生成 | `generate_audio`、`await_audio` | `await_audio` 串行，后台最多 2 路并发 | [音频生成](tools/generate-audio.md) |
 
@@ -173,13 +173,13 @@ stateDiagram-v2
 
 ### 4.2 3D Blender 镜头构建与曝光/细节复核流水线
 
-针对三维镜头，[blender-tools.js](../src/render/blender-tools.js) 将创作拆解为可验证的五步契约，产物存放在 HyperFrames 工程目录外的 `workspace/blender/<project>/<shot>/<revision>/`：
+针对三维镜头，[blender-tools.js](../src/render/blender-tools.js) 将创作拆解为可验证的五步契约，构建和试拍产物存放在 HyperFrames 工程目录外的 `workspace/blender/<project>/<shot>/<buildJobId>/`：
 
 1. **引擎策略**：默认采用 **EEVEE 16 采样**（预览自动上限 8 采样）；仅当存在多次间接反弹（`indirect_light`）、多层镜面互映（`multiple_reflections`）、复杂介质折射（`complex_refraction`）或用户点名（`user_request`）时才允许启用 `CYCLES`，macOS 下由 [`runner.py`](../src/render/blender/runner.py) 自动探测启用 **Metal GPU**（失败自动回退 CPU 并在回执注明 `deviceFallback`）。
 2. **脚本构建（`build`）**：在隔离临时目录以 `--background --factory-startup --disable-autoexec` 运行模型编写的 `.py` 脚本，自动注入 [`studio.py`](../src/render/blender/studio.py)（提供 `surface` 程序化材质、`lighting` AgX 主辅光与可选光追、`softbox` 棚拍柔光箱、`haze` 距离空气透视雾），保存自包含 `.blend`。
 3. **双机位对比（`preview`）**：2 秒及以上主镜头默认要求建立两台不同构图的相机，抽取 3–8 个关键帧生成左右并排对比拼图及各帧灰度曝光分位数（`p05`/`p95`/`shadowPct`/`highlightPct`）。
 4. **连续试拍与正式采样细节帧（`preview_range`）**：选定机位并填写取舍理由 `choice`，渲染 2–4 秒（最多 360 帧，长边默认 768）的连续无声 `trial.mp4` 与带源时间码拼图；同时在 `detailFrame` 额外按**正式分辨率与正式采样数**渲染一张 `detail.png`，输出 `4×3` 分区曝光统计与前 8 盏活动光源快照。
-5. **风险评审与正式导出（`assess` → `render`）**：`assess` 除 8 维观察外强制核对 `detailFrame` 与最弱区域说明 `risk`（退回重拍默认锁定同一 `detailFrame` 并附旧细节图对比）。通过后 `render` 通过管道流式解析 `MOTION_FRAME=<n>` 向前端实时推送帧进度，输出经 `inspectMovie` 全解码核验的无声 H.264 MP4，原子写入 `<project>/assets/3d/<shot>.mp4`。
+5. **风险评审与正式导出（`assess` → `render`）**：`assess` 除 8 维观察外强制核对 `detailFrame` 与最弱区域说明 `risk`（退回重拍默认锁定同一 `detailFrame` 并附旧细节图对比）。通过后 `render` 通过管道流式解析 `MOTION_FRAME=<n>` 向前端实时推送帧进度，输出经 `inspectMovie` 全解码核验的无声 H.264 MP4，原子写入 `<project>/assets/3d/<shot>-<renderJobId>.mp4`。
 
 ### 4.3 参考视频解构、自适应泛化与 A/B 裂变架构
 
@@ -243,7 +243,7 @@ flowchart LR
 |---|---|---|
 | HyperFrames 正式渲染 | 全进程 **1** 路（内部 `1–6` Workers） | [`hyperframes-tools.js`](../src/render/hyperframes-tools.js) `renderSlot = limiter(1)`；单作业 Worker 数由 `HF_RENDER_WORKERS` 控制（≥6 核且 ≥12 GiB 内存默认 `2`） |
 | HyperFrames 诊断与抽帧 | 全进程 **2** 路 | `reviewSlots = limiter(2)`；单次 `review` 内部并行运行同副本的 `check` 与 `snapshot` |
-| Blender 建模、试拍与渲染 | 同工作区串行；全进程 **1** 路正式渲染 | [`blender-scheduler.js`](../src/render/blender-scheduler.js)：`≥8` 核且 `≥24 GiB` 内存时允许另一工作区并行 1 路建模或试拍；正式渲染无新帧空闲 1800s 超时（总上限 24h） |
+| Blender 建模、试拍与渲染 | 同一工程的不同镜头可并行，同镜头串行 | [`blender-scheduler.js`](../src/render/blender-scheduler.js) 在 ≥24 GiB 内存时按可用逻辑处理器数量分配正式渲染与其他任务的并发数，≥10 核各 2 路，8–9 核各 1 路。其余设备共用 1 路。正式渲染无新帧空闲 1800s 超时（总上限 24h） |
 | 参考视频上传与分析 | 全进程 **2** 路（FFmpeg 双线程） | [`reference-video.js`](../src/render/reference-video.js) `limiter(2)`，解码固定 `-threads 2` 且像素采样上限 480 帧 × `160×90` |
 | 图片 `sips` 解码与预览 | 服务端 **2** 路 / 浏览器上传 **3** 路 | [`image-uploads.js`](../src/http/image-uploads.js) 服务端 `limiter(2)`；[`use-image-uploads.js`](../app/chat/use-image-uploads.js) 前端队列 3 路并发 |
 | Seed Audio 音频生成 | 全进程 **2** 路 | [`audio-jobs.js`](../src/tools/audio-jobs.js) `admit = limiter(2)`，同会话同参数共享请求 |
@@ -269,7 +269,7 @@ remotion_agent/
         ├── gsap.min.js                # 本地 GSAP 动画引擎
         ├── variant.js                 # 参数化槽位配置（window.__MOTION_VARIANT__）
         ├── motion-kit.js              # 本地确定性绘图与自适应布局辅助库（window.MotionKit）
-        ├── assets/                    # MotionSC 中文字体、复制到工程内的图片/音频及 3d/<shot>.mp4
+        ├── assets/                    # MotionSC 中文字体、复制到工程内的图片/音频及 3d/<shot>-<renderJobId>.mp4
         └── out/                       # 抽帧快照、视觉评审 JSON、导出的成片 MP4、变体 MP4/JSON 与对比拼图
 ```
 
