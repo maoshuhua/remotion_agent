@@ -133,10 +133,10 @@ test('combined workflow returns inline review, enforces revision and probes befo
   assert.ok(response.content[1].data.startsWith('iVBOR'));
   const shot = response.details;
   assert.equal(shot.ok,true,JSON.stringify(shot));
-  assert.equal(shot.frames.length,3);
+  assert.equal(shot.frames.length,4);
   await assert.rejects(hf('export', { project, ...spec }), /assess/);
   await assert.rejects(hf('assess', { project, assessment: { ...assessment, motion: '' } }), /motion/);
-  assert.deepEqual(shot.signals.map(s => s.time), [0,1,2]);
+  assert.deepEqual(shot.signals.map(s => s.time), [0,0.5,1,2]);
   assert.ok(shot.signals[1].changedPct > 0);
   await assert.rejects(hf('export',{project,...spec,assessment:{...assessment,decision:'revise',fixes:'fix'}}), /退回/);
   await assert.rejects(hf('export',{project,...spec,assessment:{...assessment,lighting:''}}), /lighting/);
@@ -313,3 +313,27 @@ MotionKit.paint(tl, 2, t => {
     const stale = await call('present_files', {filepaths: batch.variants.map(v => v.path)});
     assert.equal(stale.success, false);
   });
+
+test('automatic settings require an approved MP4 everywhere and reject a silent AAC stream', {skip:!mac}, async t=>{
+  const {dir,call}=await fixture(t,{aspectRatio:'auto',durationMs:-1});
+  const path='external.MP4';
+  const file=join(dir,path);
+  const present=()=>call('present_files',{filepaths:[path]});
+  await writeFile(file,'placeholder');
+  assert.equal((await present()).success,false);
+  const probe=()=>call('media_probe',{path,width:320,height:180,duration:1,fps:24,silent:false});
+  for (const audio of ['anullsrc=r=48000:cl=stereo','sine=frequency=600:sample_rate=48000']) {
+    await withRuntime(undefined,false,async({job,encode})=>{
+      const out=join(job,'sample.mp4');
+      await encode(['-f','lavfi','-i','color=c=blue:s=320x180:r=24:d=1','-f','lavfi','-i',audio,
+        '-t','1','-c:v','libx264','-c:a','aac',out]);
+      await copyFile(out,file);
+    });
+    const report=await probe();
+    assert.equal(report.checks.audio,true);
+    assert.equal(report.checks.audioSignal,audio.startsWith('sine'),JSON.stringify(report));
+    assert.equal((await present()).success,report.ok);
+  }
+  await appendFile(file,'changed');
+  assert.equal((await present()).success,false);
+});

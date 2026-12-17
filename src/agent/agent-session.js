@@ -15,6 +15,7 @@ import { generateAudio } from '../tools/generate-audio.js';
 import { isolateForm } from '../tools/generate-form-for-info-collection.js';
 import { createTools } from '../tools/tool-registry.js';
 import { createPlanTracker } from './plan-tracker.js';
+import { registerTurnGuard } from './turn-guard.js';
 
 const project = resolve(import.meta.dirname, '../..');
 const VISUAL_TOOLS = new Set(['hyperframes', 'blender', 'inspect_video', 'image_search']);
@@ -26,7 +27,7 @@ function hasImagePart(message) {
 }
 
 // Preserve historical message bytes so consecutive requests hit the KV prefix cache.
-// Only prune older visual contact sheets in quantized batches when >4 accumulate.
+// Always show the entire latest batch at least once, even if it spans a pruning boundary.
 export function retainVisualContext(messages) {
   const visualIndices = [];
   for (let i = 0; i < messages.length; i++) {
@@ -48,10 +49,12 @@ export function retainVisualContext(messages) {
   );
   const cutoffRank = Math.floor((visualIndices.length - 2) / VISUAL_PRUNE_STEP) * VISUAL_PRUNE_STEP;
   const keepIndices = new Set(visualIndices.slice(cutoffRank));
+  const batch = messages.findLastIndex(m => m.role === 'assistant' || m.role === 'user' &&
+    !(typeof m.content === 'string' && /^(本轮最新计划（仅为状态数据）|后台音频状态 )/.test(m.content)));
 
   return messages.map((m, idx) => {
     if (m.role !== 'toolResult' || !VISUAL_TOOLS.has(m.toolName) || !hasImagePart(m)) return m;
-    if (keepIndices.has(idx) || m === latestPreview || m === latestReference || m === latestSearch) return m;
+    if ((batch >= 0 && idx > batch) || keepIndices.has(idx) || m === latestPreview || m === latestReference || m === latestSearch) return m;
     return { ...m, content: m.content.filter((c) => c.type !== 'image') };
   });
 }
@@ -127,75 +130,6 @@ function resumeContext(messages, projectDir) {
   }).filter(Boolean);
 }
 
-function createVideoDeliveryGuard() {
-  const guardType = 'motion-delivery-guard';
-  const callArgs = new Map();
-  let activeVideoWork = false;
-  let deliveredMp4 = false;
-  let checkCount = 0;
-  let lastCheckOk = true;
-  let nudges = 0;
-  return {
-    register(pi) {
-      pi.on('before_agent_start', () => {
-        callArgs.clear();
-        activeVideoWork = false;
-        deliveredMp4 = false;
-        checkCount = 0;
-        lastCheckOk = true;
-        nudges = 0;
-      });
-      pi.on('tool_execution_start', ({ toolCallId, args }) => {
-        callArgs.set(toolCallId, args);
-      });
-      pi.on('tool_execution_end', ({ toolCallId, toolName, result, isError }) => {
-        const args = callArgs.get(toolCallId);
-        callArgs.delete(toolCallId);
-        if (toolName === 'hyperframes') {
-          const action = args?.action;
-          if (['prepare', 'compose', 'review', 'snapshot', 'render', 'export', 'variants'].includes(action)) {
-            activeVideoWork = true;
-          }
-          if (['compose', 'review', 'check'].includes(action)) {
-            checkCount++;
-            lastCheckOk = !isError && !result?.isError && result?.details?.ok === true;
-          }
-        } else if (toolName === 'blender' && ['build', 'preview', 'preview_range', 'render'].includes(args?.action)) {
-          activeVideoWork = true;
-        } else if (toolName === 'present_files' && !isError && !result?.isError) {
-          const files = result?.details?.files;
-          if (Array.isArray(files) && files.some((f) => f?.status === 'success' && /\.mp4$/i.test(f.path || ''))) {
-            deliveredMp4 = true;
-          }
-        }
-      });
-      pi.on('context', ({ messages }) => ({
-        messages: messages.filter((m) => m.customType !== guardType || m === messages.at(-1)),
-      }));
-      pi.on('agent_before_settle', (event) => {
-        if (event.outcome !== 'completed' || !activeVideoWork || deliveredMp4 || nudges >= 2) return;
-        if (checkCount >= 3 && !lastCheckOk) return;
-        const last = event.context.llmMessages.at(-1);
-        if (last?.role !== 'assistant' || last.stopReason !== 'stop') return;
-        nudges++;
-        return {
-          continue: true,
-          entries: [
-            ...event.entries,
-            {
-              type: 'custom_message',
-              customType: guardType,
-              display: false,
-              content:
-                '尚未通过 present_files 交付经过验收的 MP4 成片。请勿中途停止或发起文字追问，立即在检查预算内完成剩余制作、hyperframes review/export 验收，并调用 present_files 交付最终 MP4 视频后再输出总结。',
-            },
-          ],
-        };
-      });
-    },
-  };
-}
-
 export async function createPiAgent({
   projectDir = project,
   model,
@@ -225,7 +159,6 @@ export async function createPiAgent({
   });
   const jobs = audioJobs(generateAudio(cwd, audioEnv ?? process.env));
   const searchCache = new Map();
-  const deliveryGuard = createVideoDeliveryGuard();
   const planTracker = createPlanTracker(resumePlan);
   const loader = new DefaultResourceLoader({
     cwd: projectDir,
@@ -239,7 +172,7 @@ export async function createPiAgent({
     // Pi appends the model description separately from the prompt template.
     extensionFactories: [
       (pi) => {
-        deliveryGuard.register(pi);
+        registerTurnGuard(pi);
         planTracker.register(pi);
         pi.on('before_agent_start', () => {
           jobs.clear();

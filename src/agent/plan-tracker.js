@@ -26,7 +26,8 @@ export function createPlanTracker(resume) {
       });
 
       pi.on('tool_execution_end', ({toolName, result, isError}) => {
-        if (toolName === 'hyperframes' && result?.details?.probe) toolName = 'media_probe';
+        if (toolName === 'hyperframes' && (result?.details?.probe || result?.details?.variants?.some(v => v.probe)))
+          toolName = 'media_probe';
         if (toolName === 'present_files' || toolName === 'media_probe') {
           if (isError || result?.isError) failures.add(toolName);
           else failures.delete(toolName);
@@ -78,14 +79,14 @@ export function createPlanTracker(resume) {
       // Keep payload.tools identical during plan review so token-0 tool prefix cache is preserved;
       // the tool_call hook below strictly blocks any non-update_plan call.
       pi.on('tool_call', ({toolName, input}) => {
+        if (toolName === 'update_plan' && failures.size && planProgress(input.plan).done) {
+          return {block: true, terminate: !!answer, reason: '验收或交付仍有失败回执，不能确认全部完成'};
+        }
         if (!answer) return;
         const allowed = !attempted && toolName === 'update_plan' && input.plan?.length === plan.length &&
           plan.every(({step}, i) => input.plan[i].step.trim() === step);
         attempted = true;
         if (!allowed) return {block: true, terminate: true, reason: '收尾核对仅可更新原计划的状态'};
-        if (failures.size && planProgress(input.plan).done) {
-          return {block: true, terminate: true, reason: '验收或交付仍有失败回执，不能确认全部完成'};
-        }
       });
     },
     bind(agent) {

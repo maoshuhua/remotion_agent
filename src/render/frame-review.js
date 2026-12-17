@@ -2,6 +2,19 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { exposureMap } from './exposure.js';
 
+// Reserve the opening and keep both extremes of the requested range when
+// a full 16-frame sheet needs to be resampled. Never alter the caller's array.
+export function reviewTimes(requested, duration, fps = 30) {
+  const end = Math.max(0, duration - 1 / fps);
+  const opening = [0, Number(Math.min(0.5, end).toFixed(6))];
+  const times = [...new Set([...opening, ...requested])].sort((a, b) => a - b);
+  if (times.length <= 16) return times;
+  const rest = times.filter(t => !opening.includes(t));
+  const n = 16 - new Set(opening).size;
+  const samples = Array.from({length: n}, (_, i) => rest[Math.round(i * (rest.length - 1) / (n - 1))]);
+  return [...new Set([...opening, ...samples])].sort((a, b) => a - b);
+}
+
 // Sparse frames describe states. A still interval may be an intentional hold.
 export function reviewSignals(pixels, times) {
   const stride = 160 * 90;

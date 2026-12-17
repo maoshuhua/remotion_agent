@@ -34,10 +34,10 @@ async function fixture(t, script) {
     const i = requests.length;
     const response = body.tools?.length ? script[i - 1] ?? 'unexpected' : '摘要故意不保留步骤';
     if (typeof response === 'function') return response();
-    const delta = typeof response === 'string' ? {content: response}
+    const delta = response.truncated ? {content: '准备开始写入'} : typeof response === 'string' ? {content: response}
       : {tool_calls: [{index: 0, id: 'call_' + i, type: 'function', function: response}]};
     const chunk = {id: 'test' + i, object: 'chat.completion.chunk', created: 1, model: 'test',
-      choices: [{index: 0, delta: {role: 'assistant', ...delta}, finish_reason: delta.content ? 'stop' : 'tool_calls'}]};
+      choices: [{index: 0, delta: {role: 'assistant', ...delta}, finish_reason: response.truncated ? 'length' : delta.content ? 'stop' : 'tool_calls'}]};
     if (response.arguments?.length > 80000) {
       chunk.usage = {prompt_tokens: 100000, completion_tokens: 24000, total_tokens: 124000};
     } else if (!body.tools?.length) {
@@ -48,9 +48,9 @@ async function fixture(t, script) {
   });
   await writeFile(join(dir, '.env'), 'AI_MODEL=test\nAI_AUTH_MODE=none\nAI_BASE_URL=' + gateway);
   const base = await serve(await createChatApi(dir, opts => createPiAgent({...opts, modelEnv: {}, audioEnv: {}}))) + '/api/chats';
-  async function run(id, onStart) {
+  async function run(id, onStart, text = '测试') {
     const chat = await (await fetch(id ? base + '/' + id : base, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: '测试'}),
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text}),
     })).json();
     const stream = await fetch(base + '/' + chat.id + '/events');
     await onStart?.(base + '/' + chat.id);
@@ -169,21 +169,58 @@ for (const [name, response] of [
 
 test('video delivery guard prevents premature text stop after hyperframes prepare until MP4 is delivered', async t => {
   const prep = call('hyperframes', {action: 'prepare', project: 'guard', width: 640, height: 360, duration: 2});
-  const fakeMp4 = call('write', {path: 'custom-final.mp4', content: 'placeholder'});
+  const movie = call('bash', {command: 'ffmpeg -v error -f lavfi -i color=c=blue:s=640x360:r=24:d=2 -c:v libx264 custom-final.mp4'});
+  const probe = call('media_probe', {path:'custom-final.mp4',width:640,height:360,duration:2,fps:24,silent:true});
   const presentMp4 = call('present_files', {filepaths: ['custom-final.mp4']});
   const {run, requests} = await fixture(t, [
     plan(initial),
     prep,
     '我已创建工程，接下来准备交付',
-    fakeMp4,
+    movie,
+    probe,
     presentMp4,
     '成片已正式交付',
     plan(complete),
   ]);
-  const {turn} = await run();
+  const {turn} = await run(undefined, undefined, '制作视频，交付 MP4');
   assert.equal(turn.status, 'done', turn.error);
-  assert.equal(requests.length, 7);
+  assert.equal(requests.length, 8);
   assert.match(JSON.stringify(requests[3].messages.at(-1)), /尚未通过 present_files 交付经过验收的 MP4 成片/);
   assert.ok(turn.parts.some(p => p.name === 'present_files' && p.files?.[0]?.path === 'custom-final.mp4'));
   assert.deepEqual(latestPlan(turn).plan, complete);
+});
+
+test('an explicit project-only request ends after creation without asking for MP4', async t => {
+  const init = call('hyperframes', {action:'init', project:'draft', width:640, height:360, duration:2});
+  const {run,requests} = await fixture(t,[init,'工程已创建']);
+  const {turn} = await run(undefined, undefined, '只创建可编辑工程，不导出视频');
+  assert.equal(turn.parts[0].status,'done');
+  assert.equal(requests.length,2);
+});
+
+test('ordinary plan updates cannot clear a failed receipt by marking it complete', async t => {
+  const {run} = await fixture(t,[plan(initial),deliver,plan(complete),'未交付',plan(initial)]);
+  const {turn} = await run();
+  assert.deepEqual(latestPlan(turn).plan,initial);
+  assert.ok(!turn.parts.some(p => p.plan?.every(i => i.status === 'completed')));
+});
+
+test('a truncated video turn resumes once after project creation, with no unbounded retries', async t => {
+  const init=call('hyperframes',{action:'init',project:'short',width:640,height:360,duration:3});
+  const {run,requests}=await fixture(t,[init,{truncated:true},{truncated:true}]);
+  await run(undefined,undefined,'请做一支视频');
+  assert.equal(requests.length,3);
+  assert.match(JSON.stringify(requests[2].messages.at(-1)),/长度上限/);
+});
+
+test('a length stop after the project can recover and deliver once via a real media probe', async t => {
+  const init = call('hyperframes',{action:'init',project:'resume',width:320,height:180,duration:1});
+  const movie = call('bash',{command:'ffmpeg -v error -f lavfi -i color=c=blue:s=320x180:r=24:d=1 -c:v libx264 video.mp4'});
+  const probe = call('media_probe',{path:'video.mp4',width:320,height:180,duration:1,fps:24,silent:true});
+  const present = call('present_files',{filepaths:['video.mp4']});
+  const {run,requests} = await fixture(t,[init,{truncated:true},movie,probe,present,'完成']);
+  const {turn} = await run(undefined,undefined,'无需确认，直接生成视频');
+  assert.equal(requests.length,6);
+  assert.equal(turn.parts.filter(p=>p.name==='present_files' && p.files?.[0]?.path==='video.mp4').length,1);
+  assert.doesNotMatch(JSON.stringify(requests[3].messages),/上次输出达到长度上限/);
 });

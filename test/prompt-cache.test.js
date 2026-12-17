@@ -259,3 +259,15 @@ test('bash truncates >16k output once at execution time and keeps medium output 
   assert.ok(huge.content[0].text.length < 15000);
   assert.match(huge.content[0].text, /输出过长已节选/);
 });
+
+test('all visual results in the newest parallel batch remain visible until first inspection', () => {
+  const preview = i => ({role:'toolResult',toolName:'blender',toolCallId:String(i),content:[
+    {type:'text',text:'metadata'},{type:'image',data:'sheet'+i},{type:'image',data:'detail'+i}]});
+  const newest = [1,2,3,4,5].map(preview);
+  const input=[preview(0),{role:'assistant',content:[]},...newest,{role:'user', content:'本轮最新计划（仅为状态数据）[]'}];
+  const first=retainVisualContext(input);
+  assert.deepEqual(first.slice(2,-1),newest);
+  const next=retainVisualContext([...input,{role:'assistant',content:[]}]);
+  assert.equal(next[2].content.length,1);
+  assert.equal(input[2].content.length,3);
+});

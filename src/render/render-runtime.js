@@ -73,7 +73,7 @@ export async function withRuntime(signal, web, task) {
       HYPERFRAMES_FFMPEG_PATH: ffmpeg,
       HYPERFRAMES_FFPROBE_PATH: ffprobe,
     };
-    function run(binary, args, json = false, { timeoutMs = 300_000, onStdout, progressLimitMs, trimStdout = false } = {}) {
+    function run(binary, args, json = false, { timeoutMs = 300_000, onStdout, progressLimitMs, trimStdout = false, includeStderr = false } = {}) {
       signal?.throwIfAborted();
       return new Promise((resolve, reject) => {
         const child = spawn(binary, args, { cwd: job, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -123,7 +123,7 @@ export async function withRuntime(signal, web, task) {
             return reject(
               new Error((output.slice(-900) + error.slice(-1200)).replaceAll(job, '<job>') || '命令失败 ' + code),
             );
-          resolve(output);
+          resolve(includeStderr ? { stdout: output, stderr: error } : output);
         });
       });
     }
@@ -138,7 +138,7 @@ export async function withRuntime(signal, web, task) {
       job,
       run,
       hf,
-      encode: (args) => run(ffmpeg, ['-v', 'error', '-nostdin', ...args]),
+      encode: (args, options) => run(ffmpeg, ['-v', 'error', '-nostdin', ...args], false, options),
       probe: (args) => run(ffprobe, ['-v', 'error', ...args], true),
     });
   } finally {

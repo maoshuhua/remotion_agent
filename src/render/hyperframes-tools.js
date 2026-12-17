@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { defineTool } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { assessmentSchema, recordAssessment, revisionFeedback } from './visual-review.js';
-import { makeReviewSheet } from './frame-review.js';
+import { makeReviewSheet, reviewTimes } from './frame-review.js';
 import { checkGenerationSpec } from './generation-spec.js';
 import { createProject, serializeVariantScript } from './create-project.js';
 import { publishFile, withRuntime } from './render-runtime.js';
@@ -102,7 +102,7 @@ export function motionTools(root, workspacePath, generationArgs) {
         const created = await createProject(safe, input, input.composition);
         const { project, entry } = created;
         try {
-          const response = await hyperframes.execute(_id, { action: 'review', project, timestamps }, signal);
+          const response = await hyperframes.execute(_id, { action: 'review', project, timestamps, fps }, signal);
           Object.assign(response.details, { project, entry });
           response.content[0].text = JSON.stringify(response.details);
           return response;
@@ -444,9 +444,17 @@ export function motionTools(root, workspacePath, generationArgs) {
                 timestamps.some((t) => !Number.isFinite(t) || t < 0 || t > 3600)
               )
                 throw new Error('提供 1–16 个非负秒数');
-              const times = timestamps.join(',');
+              const html = await readFile(join(stage, 'index.html'), 'utf8');
+              const main = html.match(/<[^>]*\bdata-composition-id=["']main["'][^>]*>/i)?.[0];
+              const duration = Number(main?.match(/\bdata-duration=["']([\d.]+)["']/i)?.[1]);
+              const requested = reviewTimes(timestamps, duration > 0 ? duration : Infinity, fps);
+              const times = requested.join(',');
               const report = await hf(['snapshot', project, '--at', times, '--no-end'], true);
               if (!report.frames?.length) throw new Error('未生成快照 ' + JSON.stringify(report.error));
+              if (!reviewTimes([], duration > 0 ? duration : Infinity, fps).every(t =>
+                report.frames.some(frame => Math.abs(frame.time - t) < 0.001))) {
+                throw Error('缺少开场抽帧，请核对工程时长与帧率后重新预览');
+              }
               const series = createHash('sha256').update(times).digest('hex').slice(0, 12);
               const prefix = project + '/out/' + revision.slice(0, 12) + '/' + series;
               const frames = await mapLimit(report.frames, 4, async (frame, i) => {
@@ -519,10 +527,9 @@ export function motionTools(root, workspacePath, generationArgs) {
   async function canDeliver(path) {
     const [project, folder, name] = relative(root, path).split(sep);
     if (!/\.mp4$/i.test(path)) return true;
-    const fixed = generationArgs && (generationArgs.aspectRatio !== 'auto' || generationArgs.durationMs !== -1);
     if (project === 'blender' && /[/]range-[^/]+[/]trial\.mp4$/.test(path)) return false;
-    if (!projectId.test(project) && !fixed) return true;
     if (!approved.has(path) || approved.get(path) !== (await digest(path))) return false;
+    if (!projectId.test(project)) return true;
     // Prevent an earlier, valid render from being delivered as the current edit.
     if (folder === 'out' && /^[a-f0-9]{12}-\d+\.mp4$/.test(name)) {
       const current = await sourceTree(await safe(project));

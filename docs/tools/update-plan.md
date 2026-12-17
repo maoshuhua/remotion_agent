@@ -41,7 +41,7 @@
 - **按需提醒**：在收到同步音频/`await_audio`/`media_probe`/`present_files` 里程碑回执、发生上下文压缩（`session_compact`），或累计每执行 **6 次**其他工具后，若计划尚未完成，宿主在发送给模型的消息末尾临时附加一条状态提醒。[缓存断点锚定](../../src/agent/model-config.js)会自动将 `cache_control` 保留在提醒之前的最后一条持久化历史消息上，避免临时提醒污染后续缓存前缀。
 - **收尾对账（`agent_before_settle`）**：若模型正常输出最终文本回复（`stopReason === "stop"`）但计划仍存在未完成项，宿主先锁定该最终回复，再追加一次隐藏的 `motion-plan-review` 核对回合。
   - 为保护 Token-0 工具定义前缀缓存，核对请求**保持 `payload.tools` 列表完全不变**，由 `tool_call` 钩子严格拦截：仅允许调用一次 `update_plan`，且步骤数量、原文与顺序必须与原计划完全一致；
-  - 若 `media_probe` 或 `present_files` 仍有未解决的失败回执，钩子直接拒绝将计划全部标为 `completed`；
+  - 若 `media_probe` 或 `present_files` 仍有未解决的失败回执，普通更新与收尾核对均拒绝将计划全部标为 `completed`；
   - 核对回合最多执行一轮，结束后立即返回此前锁定的助手回复。用户主动停止、模型报错或进入问卷等待不会触发收尾核对。
 
 ## 工作台展示与恢复

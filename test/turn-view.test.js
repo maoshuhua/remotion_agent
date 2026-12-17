@@ -62,3 +62,35 @@ test('reopening a stopped turn never shows a stale running tool', () => {
   assert.equal(sections[0].rows[0].runs[0][0].status, 'stopped');
   assert.equal(original.status, 'running');
 });
+
+test('a retried, verified MP4 appears once even if delivered under two names', () => {
+  const probe = {ok:true,sha256:'a'.repeat(64)};
+  const original = {status:'success',path:'export.mp4',preview:'video',variant:{id:'',label:'薄荷气泡水'}};
+  const renamed = {...original,path:'mint.mp4'};
+  const failed = tool('present_files', {status:'error',args:{filepaths:[renamed.path,'missing']},
+    files:[{status:'error',error:'retry'}, {status:'error',error:'missing'}]});
+  const parts = [
+    tool('hyperframes', {args:{action:'export'},output:JSON.stringify({path:original.path,probe})}),
+    failed,
+    tool('media_probe', {args:{path:renamed.path},output:JSON.stringify(probe)}),
+    tool('present_files', {files:[renamed]}),
+    tool('present_files', {files:[original]}),
+  ];
+  const result = view(parts);
+  assert.deepEqual(result.deliveries, [[failed.files[1]],[renamed]]);
+  assert.deepEqual([...result.delivered],[renamed.path,original.path]);
+  assert.equal(result.sections[0].rows[1],failed);
+  parts[2].output = JSON.stringify({ok:true,sha256:'b'.repeat(64)});
+  assert.deepEqual(view(parts).deliveries, [[failed.files[1]],[renamed],[original]]);
+});
+
+test('a mixed receipt retried as a batch keeps only one card for each successful path', () => {
+  const source = {status:'success',path:'index.html'};
+  const movie = {status:'success',path:'movie.mp4',preview:'video'};
+  const args = {filepaths:[movie.path,source.path]};
+  const result = view([
+    tool('present_files',{args,files:[{status:'error',error:'pending'},source]}),
+    tool('present_files',{args,files:[movie,source]}),
+  ]);
+  assert.deepEqual(result.deliveries.flat(),[source,movie]);
+});

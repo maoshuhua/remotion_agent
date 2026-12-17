@@ -1,4 +1,5 @@
 import { formTool, waiting } from '../../src/shared/info-form.js';
+import { recordVideoProbe } from '../../src/shared/video-receipts.js';
 
 const aliases = { exec_command: 'bash', read_file: 'read', write_file: 'write', edit_file: 'edit' };
 const standalone = new Set(['generate_audio', 'await_audio', 'motion_generate_bgm', 'present_files',
@@ -36,6 +37,15 @@ export function turnView(turn) {
   const sections = [];
   const deliveries = [];
   const delivered = new Set();
+  const hashes = new Map();
+  const shownVideos = new Set();
+  const successful = new Map();
+  for (const [index, part] of turn.parts.entries()) {
+    if (part.name !== 'present_files') continue;
+    for (const file of part.files ?? []) {
+      if (file.status === 'success') successful.set(file.path, index);
+    }
+  }
   const audio = new Map();
   let process = [];
   function flush(status) {
@@ -43,7 +53,7 @@ export function turnView(turn) {
     process = [];
   }
 
-  for (const part of turn.parts) {
+  for (const [index, part] of turn.parts.entries()) {
     if (part.type === 'steer') {
       flush('done');
       sections.push(
@@ -60,9 +70,26 @@ export function turnView(turn) {
     }
     // A server restart can mark a turn stopped while an old tool still says running.
     process.push(turn.status === 'stopped' && part.status === 'running' ? { ...part, status: 'stopped' } : part);
+    if (part.output && (part.name === 'media_probe' || (part.name === 'hyperframes' && part.args?.action === 'export'))) {
+      // Saved turns retain the probe as JSON in the original tool receipt.
+      try { recordVideoProbe(hashes, part.name, part.args, JSON.parse(part.output)); } catch {}
+    }
     if (part.name === 'present_files' && part.files?.length) {
-      deliveries.push(part.files);
-      for (const file of part.files) if (file.status === 'success') delivered.add(file.path);
+      const files = part.files.filter((file, i) => {
+        if (file.status !== 'success') {
+          const path = part.args?.filepaths?.[i];
+          // A failed attempt remains in the process log after a successful retry.
+          return (successful.get(path) ?? -1) <= index;
+        }
+        if (delivered.has(file.path)) return false;
+        delivered.add(file.path);
+        if (file.preview !== 'video' || file.variant?.id) return true;
+        const key = hashes.get(file.path) ?? file.path;
+        if (shownVideos.has(key)) return false;
+        shownVideos.add(key);
+        return true;
+      });
+      if (files.length) deliveries.push(files);
     } else {
       for (const file of part.files ?? []) {
         if (file.preview === 'audio' && file.status === 'success') audio.set(file.path, file);

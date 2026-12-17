@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createChatApi } from '../src/http/chat-api.js';
 import { createTools } from '../src/tools/tool-registry.js';
+import { presentFiles } from '../src/tools/present-files.js';
 import { latestPlan } from '../src/shared/plan.js';
 
 async function fixture(t, { emitText = true } = {}) {
@@ -136,7 +137,8 @@ test('present_files links download the original bytes and return 404 after delet
     else process.env.PORT = originalPort;
   });
   const root = join(dir, 'workspace');
-  const tool = createTools(root).find((tool) => tool.name === 'present_files');
+  // This fixture exercises download transport with arbitrary bytes. Media validation has separate tests.
+  const tool = presentFiles(root, false, async () => true);
   const path = 'out/片头 #1+&?.MP4';
   const bytes = Buffer.from([0, 1, 2, 255, 0, 128]);
   await mkdir(join(root, 'out'));
@@ -245,9 +247,7 @@ test('present_files retains mixed receipts in the live stream and restored histo
   const root = join(dir, 'workspace');
   await writeFile(join(root, 'clip.mp4'), 'movie');
   const args = { filepaths: ['clip.mp4', 'missing'] };
-  const result = await createTools(root)
-    .find((tool) => tool.name === 'present_files')
-    .execute('id', args);
+  const result = await presentFiles(root, true, async () => true).execute('id', args);
   result.details.files[0].url = 'https://example.invalid/tracking.mp4';
   result.details.files[0].private = 'internal-only';
   const { id } = await (await send('chats', { text: '交付文件' })).json();

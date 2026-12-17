@@ -18,12 +18,20 @@ export async function inspectMovie(file, expected, signal) {
     const brand = data.format.tags?.major_brand?.trim();
     // Count real decoded frames without doing a second decode in ffprobe.
     // Passthrough prevents timestamp gaps from being filled with duplicate frames.
-    const progress = await encode(['-xerror', '-protocol_whitelist', 'file', '-i', input,
-      '-map', '0:v', '-map', '0:a?', '-vsync', '0', '-progress', 'pipe:1', '-f', 'null', '-']);
+    const measure = !expected.silent && audio.length === 1;
+    const {stdout: progress, stderr} = await encode(['-hide_banner', '-nostats',
+      '-v', measure ? 'info' : 'error', '-xerror', '-protocol_whitelist', 'file', '-i', input,
+      '-map', '0:v', '-map', '0:a?', ...(measure ? ['-af', 'volumedetect'] : []),
+      '-vsync', '0', '-progress', 'pipe:1', '-f', 'null', '-'], {includeStderr: true});
     const last = [...progress.matchAll(/^frame=\s*(\d+)$/gm)].at(-1);
     if (!last || !/^progress=end$/m.test(progress)) throw Error('未获得完整解码帧数');
     const actual = {brand, codec: v.codec_name, width: v.width, height: v.height, fps: n/d,
       frames: Number(last[1]), duration: Number(data.format.duration), audio: audio.length};
+    if (measure) {
+      const peak = stderr.match(/max_volume:\s*(-?[\d.]+) dB/);
+      actual.peakDb = peak ? Number(peak[1]) : null;
+      actual.audioDuration = Number(audio[0].duration) || null;
+    }
     const checks = {
       container: /^(isom|iso[2-9]|mp4[12]|avc1)$/.test(brand),
       video: videos.length === 1 && v.codec_name === 'h264' && ['yuv420p', 'yuvj420p'].includes(v.pix_fmt),
@@ -33,6 +41,9 @@ export async function inspectMovie(file, expected, signal) {
       duration: Math.abs(actual.duration - expected.duration) <= 1/expected.fps,
       audio: expected.silent ? !audio.length : audio.length === 1 && audio[0].codec_name === 'aac',
     };
+    // FFmpeg's 16-bit volumedetect reports digital silence at -91 dB.
+    // An isolated quiet cue is valid. Loudness and sync are separate judgements.
+    if (measure) checks.audioSignal = actual.peakDb !== null && actual.peakDb > -90;
     return {ok: Object.values(checks).every(Boolean), actual, checks, decoded: true, sha256: await digest(input)};
   });
 }

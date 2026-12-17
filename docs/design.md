@@ -122,7 +122,7 @@ flowchart TB
 
 1. **缓存协议自动识别（`resolvePromptCacheFormat`）**：`AI_PROMPT_CACHE` 默认 `auto`。根据模型名与 `AI_BASE_URL` 自动区分 `anthropic`（Claude / Bedrock / AGRouter 等，启用 `cacheControlFormat: 'anthropic'`）与 `openai`（启用 `promptCacheKeyMode: 'enabled'`），并在 HTTP 请求头自动注入 `x-session-id` 与 `x-session-affinity` 保障网关路由亲和。
 2. **断点跳过尾部临时提醒（`anchorConversationCacheBreakpoint`）**：计划提醒与后台音频未收取提醒是仅单步存在的临时 `user` 消息。在 `anthropic` 模式下，`onPayload` 自动将末尾临时提醒上的 `cache_control` 前移锚定到最后一条**持久化历史消息**（`user` / `assistant` / `tool`），防止每步临时提醒变化击穿整段历史缓存。
-3. **视觉拼图阶梯式裁剪（`retainVisualContext`）**：当历史 `hyperframes`、`blender`、`inspect_video` 工具结果中的内联图片累积超过 `MAX_CACHED_VISUAL_RESULTS = 4` 张时，并非每步逐张删除（每步改动前缀会导致每步重算缓存），而是按 `VISUAL_PRUNE_STEP = 3` 的量化步长成批剥离早期工具结果中的 `image` 块（保留其 JSON 文本回执，同时始终保留最新一张渲染预览拼图与最新一张参考视频拼图）。
+3. **视觉拼图阶梯式裁剪（`retainVisualContext`）**：当历史 `hyperframes`、`blender`、`inspect_video` 工具结果中的内联图片累积超过 `MAX_CACHED_VISUAL_RESULTS = 4` 张时，并非每步逐张删除（每步改动前缀会导致每步重算缓存），而是按 `VISUAL_PRUNE_STEP = 3` 的量化步长成批剥离早期工具结果中的 `image` 块（保留其 JSON 文本回执，保留最新预览、参考视频和搜索拼图，当前并行批次的视觉结果在首次送给模型时全部保留）。
 4. **收尾核对保持 Tools 前缀恒定**：[plan-tracker.js](../src/agent/plan-tracker.js) 触发收尾计划对账时，不删减 `payload.tools` 数组，从而完整保留 Token-0 处的工具 Schema 缓存前缀；改由 `tool_call` 运行时钩子拦截除 `update_plan` 以外的一切工具调用。
 5. **Anthropic 缓存下锁定推理等级**：当 `AI_DYNAMIC_EFFORT=auto` 且命中 `anthropic` 缓存格式时，自动禁用中途 `reasoning_effort` 切换，避免思维预算变更导致上游前缀失效；OpenAI 格式下则正常启用按阶段降档（`creative → base`、`files → none`、`delivery → AI_FINISH_EFFORT`）。
 
