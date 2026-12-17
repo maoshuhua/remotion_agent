@@ -172,7 +172,7 @@ export async function createPiAgent({
     // Pi appends the model description separately from the prompt template.
     extensionFactories: [
       (pi) => {
-        registerTurnGuard(pi);
+        registerTurnGuard(pi, entries);
         planTracker.register(pi);
         pi.on('before_agent_start', () => {
           jobs.clear();

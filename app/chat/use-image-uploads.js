@@ -7,7 +7,7 @@ import {
   maxImageBytes,
   maxImageMB,
 } from '../../src/shared/image-uploads';
-import { isVideoName, maxVideoBytes, maxVideoMB } from '../../src/shared/video-uploads';
+import { isVideoAttachment, isVideoName, maxVideoBytes, maxVideoMB } from '../../src/shared/video-uploads';
 
 async function upload(file, signal, video) {
   const route = video ? 'videos' : 'images';
@@ -42,16 +42,15 @@ export default function useUploads({ config, disabled, setError, focus }) {
     const controller = new AbortController();
     pending.current.add(controller);
     const video = isVideoName(file.name);
-    const item = { file, controller, ...(video ? { mode: 'recreate' } : {}) };
+    const item = { file, controller };
     queue.current(async () => {
       let result;
       try {
         if (controller.signal.aborted) return;
         result = await upload(file, controller.signal, video);
-        if (video) result.mode = item.mode;
       } catch (err) {
         if (controller.signal.aborted) return;
-        result = { file, error: err.message, mode: item.mode };
+        result = { file, error: err.message };
         setError(file.name + ' · ' + err.message);
       } finally {
         pending.current.delete(controller);
@@ -65,7 +64,7 @@ export default function useUploads({ config, disabled, setError, focus }) {
   function attach(files) {
     if (!files?.length || disabled) return;
     if (!config?.vision) return setError('当前模型未启用图片输入');
-    let videos = attachments.filter((a) => a.mode).length;
+    let videos = attachments.filter(isVideoAttachment).length;
     let pictures = attachments.length - videos;
     const accepted = [];
     let error = '';
@@ -100,15 +99,10 @@ export default function useUploads({ config, disabled, setError, focus }) {
     setError('');
   }
 
-  function setVideoMode(mode) {
-    setAttachments((list) => list.map((entry) => (entry.mode && !entry.file ? { ...entry, mode } : entry)));
-  }
-
   return {
     attachments,
     attach,
     resetAttachments,
-    setVideoMode,
     remove,
     retry,
     uploading: attachments.some((item) => item.file),

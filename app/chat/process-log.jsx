@@ -24,7 +24,7 @@ const motion = {
   snapshot: '抽取关键帧', review: '检查画面', assess: '评审合成画面', render: '渲染视频', export: '导出视频',
 };
 const videoActions = {
-  overview: '浏览参考视频', frames: '查看连续帧', motion: '分析运动轨迹', cuts: '查找镜头变化',
+  blueprint: '分析镜头与节奏', overview: '浏览参考视频', frames: '查看连续帧', motion: '分析运动轨迹', cuts: '查找镜头变化',
   palette: '提取主色', audio: '分析声音节奏', probe: '读取视频规格', compare: '对照参考视频',
 };
 const sounds = { music: '配乐', speech: '配音', sfx: '音效', ambience: '环境音', mixed: '混合音轨' };

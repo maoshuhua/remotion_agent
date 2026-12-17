@@ -57,8 +57,8 @@ export function presentFiles(root, fileCards, canDeliver) {
   return defineTool({
     name: 'present_files',
     label: 'Present files',
-    description: 'Deliver existing files to the user. Pass workspace-relative filepaths (and optional labels for A/B variants). Report failures by input position. ' +
-      (fileCards ? 'Chat shows file cards with downloads and side-by-side A/B comparison automatically. Do not repeat URLs unless asked.'
+    description: 'Deliver existing files to the user. Pass workspace-relative filepaths (and optional display labels). Report failures by input position. ' +
+      (fileCards ? 'Chat shows individual file cards with previews and downloads. Do not repeat URLs unless asked.'
         : 'Include successful download URLs as Markdown links in your reply.'),
     parameters: Type.Object({
       filepaths: Type.Array(Type.String({minLength: 1, pattern: '\\S'}), {minItems: 1}),

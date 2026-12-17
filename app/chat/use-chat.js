@@ -1,4 +1,5 @@
 import { pendingForm } from '../../src/shared/info-form';
+import { isVideoAttachment } from '../../src/shared/video-uploads';
 import useUploads from './use-image-uploads';
 import { useEffect, useRef, useState } from 'react';
 import { automatic } from '../../src/shared/generation-args';
@@ -50,7 +51,7 @@ export default function useChat() {
   };
   const focus = () => requestAnimationFrame(() => editor.current?.focus());
 
-  const { attachments, attach, resetAttachments, setVideoMode, remove, retry, uploading } = useUploads({
+  const { attachments, attach, resetAttachments, remove, retry, uploading } = useUploads({
     config, disabled: posting || loading || !!card, setError, focus,
   });
 
@@ -187,8 +188,8 @@ export default function useChat() {
     const isRegenerate = Boolean(turn && typeof turn === 'object' && 'parts' in turn);
     const text = (isRegenerate ? turn.text : input).trim(),
       items = isRegenerate ? [...turn.images, ...(turn.videos ?? [])] : attachments;
-    const pictures = items.filter(item => !item.mode);
-    const videos = items.filter(item => item.mode).map(({ id, mode }) => ({ id, mode }));
+    const pictures = items.filter(item => !isVideoAttachment(item));
+    const videos = items.filter(isVideoAttachment).map(({ id }) => ({ id }));
     const blocked = isRegenerate ? busy : posting || loading || !!card;
     if (blocked || sending.current || (!isRegenerate && uploading) || (!text && !items.length)) return;
     const ticket = nav.current;
@@ -327,7 +328,7 @@ export default function useChat() {
       hasChat: Boolean(chat), viewMode, setViewMode,
     },
     composer: {
-      effort, setEffort, generationArgs, setGenerationArgs, planView, error, setError, attachments, setVideoMode, setModal, remove, retry, editor, chat, input, posting,
+      effort, setEffort, generationArgs, setGenerationArgs, planView, error, setError, attachments, setModal, remove, retry, editor, chat, input, posting,
       setInput, attach, enterSends, busyEnter, send, updateQueue, uploader, uploading, config, setMenu, menu,
       running, stopping, stop, busy, loading, card, respond,
     },
@@ -350,16 +351,6 @@ export default function useChat() {
         setError('');
         setGenerationArgs(turn.generationArgs ?? automatic);
         focus();
-      },
-      prepareAction({ text = '', openUpload = false } = {}) {
-        if (posting || card) return;
-        if (text) setInput(text);
-        setError('');
-        if (viewMode !== 'chat') setViewMode('chat');
-        focus();
-        if (openUpload && config?.vision) {
-          requestAnimationFrame(() => uploader.current?.click());
-        }
       },
     },
   };

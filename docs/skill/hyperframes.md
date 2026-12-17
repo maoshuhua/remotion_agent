@@ -7,13 +7,13 @@
 | 阶段 | 负责模块 | 核心输入与输出 |
 |---|---|---|
 | 理解需求与素材 | Web 的 [useChat](../../app/chat/use-chat.js) 提交文本、[参考图](../tools/image-uploads.md)、[参考视频](../tools/inspect-video.md)、画幅与时长；CLI 提交文本 | [请求解析](../../src/http/chat-request.js)校验参数与附件摘要，[会话入口](../../src/agent/agent-session.js)将[本轮规格](../../src/render/generation-spec.js)注入系统提示词 |
-| 视频参考分析（按需） | [inspect_video](../tools/inspect-video.md)（`blueprint` / `motion` / `frames` / `audio`） | 提取原片分段节奏、前 3 秒钩子、色彩角色和 `0–1` 归一化布局槽位，指导复刻、泛化、A/B 裂变或风格参考 |
+| 视频参考分析 | [inspect_video](../tools/inspect-video.md)（`blueprint` / `motion` / `frames` / `audio`） | 上传时自动分析原片节奏、配色和关键帧，模型结合提示词直接创作，按需检查局部动作 |
 | 创意方向确认（按需） | Web 中方向未定且存在明显差异方案时，模型单独调用[人工选择工具](../tools/generate-form-for-info-collection.md) | 暂停当前轮次等待用户确认、填写自定义回答或跳过；恢复后沿用同一对话上下文继续执行 |
 | 制定与同步计划 | 复杂任务按阶段调用 [update_plan](../tools/update-plan.md)（`creative` / `files` / `delivery`） | 维护完整步骤快照，驱动工作台进度栏、[动态推理分级](../../src/agent/reasoning-stage.js)与收尾计划核对 |
 | 筹备工程与素材 | 纯代码单页新作优先 `hyperframes.compose`；多文件、带素材或三维工程使用 `hyperframes.prepare`；素材使用 [prepare_assets](../tools/batch-files.md)，声音使用 [generate_audio](../tools/generate-audio.md) | 初始化带本地 `gsap.min.js`、`variant.js`、`motion-kit.js`（`MotionKit`）和中文字体 `MotionSC` 的独立工程；后台并行生成 WAV 与字幕 |
 | 代表镜头试拍（按需） | 复杂二维并排试拍 `snapshot`；三维镜头通过 [blender](../tools/blender.md) 执行 `build → preview → preview_range → assess → render` | 双机位对比、2–4 秒连续无声试拍与正式采样细节帧曝光复核，输出 `assets/3d/<shot>.mp4` |
 | 视觉检查与评审 | `hyperframes.review` 并行运行 `check` 与 `snapshot`，模型看图后通过 `assess`（或合并进 `export` / `variants`）提交 8 维观察 | 校验当前源码树 SHA-256 摘要、浏览器诊断、灰度明暗与帧间变化率 `signals`；退回修改时下一轮自动附旧版拼图对照 |
-| 导出、裂变与交付 | 单版调用 `hyperframes.export`，多版 A/B 调用 `hyperframes.variants`，最后调用 [present_files](../tools/present-files.md) | 经 [media_probe](../tools/hyperframes.md) 完整解码验收的 H.264 MP4；工作台渲染媒体卡片、A/B 同屏同步对比器及泛化快捷栏 |
+| 导出、裂变与交付 | 单版调用 `hyperframes.export`，多版 A/B 调用 `hyperframes.variants`，最后调用 [present_files](../tools/present-files.md) | 经 [media_probe](../tools/hyperframes.md) 完整解码验收的 H.264 MP4；工作台按顺序为各视频渲染独立媒体卡片 |
 
 ## 谁决定画面与变体
 
@@ -22,7 +22,7 @@
 [工程初始化](../../src/render/create-project.js)生成确定性的本地入口：
 
 - GSAP 主时间轴 `window.__timelines.main` 初始处于暂停状态，所有动画按绝对秒数排布，`MotionKit.paint` 在字体和图片加载完成后自动重绘当前时刻，确保任意时间点抽帧与多线程渲染完全一致。
-- `MotionKit.variant(defaults)` 递归合并 `window.__MOTION_VARIANT__`，将可替换的文案、图片路径、配色角色和钩子参数与时间轴骨架解耦，支撑后续一键换图泛化和 `hyperframes.variants` 批量 A/B 导出。
+- `MotionKit.variant(defaults)` 递归合并 `window.__MOTION_VARIANT__`，将可替换的文案、图片路径、配色角色和钩子参数与时间轴骨架解耦，支持后续改动和 `hyperframes.variants` 批量 A/B 导出。
 - `MotionKit.fitContain`、`fitCover` 与 `drawImageFit` 配合 `prepare_assets` 提取的图片宽高比、透明通道和主色板，保证不同尺寸素材装入槽位时不拉伸变形。
 
 ## 运行期协同、缓存与可观测性

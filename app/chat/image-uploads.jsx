@@ -1,6 +1,5 @@
 import {
-  videoModes,
-  videoModeDescriptions,
+  isVideoAttachment,
   videoAccept,
   maxVideoMB,
   maxVideoSeconds,
@@ -78,7 +77,7 @@ export function ImageButton({ image, index, preview, onLoad }) {
   );
 }
 
-export function VideoCard({ video, preview, setVideoMode, posting }) {
+export function VideoCard({ video, preview }) {
   const name = video.name + ' · ' + video.width + '×' + video.height;
   const url = (path) => '/api/files?preview=1&path=' + encodeURIComponent(path);
   return (
@@ -95,37 +94,20 @@ export function VideoCard({ video, preview, setVideoMode, posting }) {
         <span title={name}>
           <b>{video.name}</b> · {+video.duration.toFixed(2)}s
         </span>
-        {setVideoMode ? (
-          <div className="referenceModes" role="group" aria-label="参考视频用途">
-            {Object.entries(videoModes).map(([mode, label]) => (
-              <button
-                key={mode}
-                disabled={posting}
-                aria-pressed={mode === video.mode}
-                title={videoModeDescriptions[mode]}
-                onClick={() => setVideoMode(mode)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <small>
-            {videoModes[video.mode]} · {video.width}×{video.height}
-          </small>
-        )}
+        <small>参考视频 · {video.width}×{video.height}</small>
       </div>
     </div>
   );
 }
 
-export function Attachments({ attachments, setVideoMode, setModal, remove, retry, posting }) {
+export function Attachments({ attachments, setModal, remove, retry, posting }) {
   if (!attachments.length) return null;
   let picture = 0;
   return (
     <div className="attached" aria-label="已选素材">
       {attachments.map((image, index) => {
-        const number = image.mode ? 0 : ++picture;
+        const video = isVideoAttachment(image);
+        const number = video ? 0 : ++picture;
         return (
           <div key={index}>
             {image.error ? (
@@ -143,11 +125,9 @@ export function Attachments({ attachments, setVideoMode, setModal, remove, retry
                 <LoaderCircle className="spin" />
                 上传中
               </span>
-            ) : image.mode ? (
+            ) : video ? (
               <VideoCard
                 video={image}
-                setVideoMode={setVideoMode}
-                posting={posting}
                 preview={(url, name, kind) => setModal({ kind, url, name })}
               />
             ) : (
@@ -160,7 +140,7 @@ export function Attachments({ attachments, setVideoMode, setModal, remove, retry
             <button
               className="remove"
               disabled={posting}
-              aria-label={image.mode ? '移除参考视频' : '移除图片' + number}
+              aria-label={video ? '移除参考视频' : '移除图片' + number}
               onClick={() => remove(index)}
             >
               <X />

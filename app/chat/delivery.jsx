@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
-import { CircleAlert, Columns2, Download, Expand, FileText, Film, ImageIcon, LoaderCircle, Music, Info, Pause, Play, AudioLines } from 'lucide-react';
-import ABVideoCompare, { FissionQuickBar } from './ab-video-compare';
+import { CircleAlert, Download, Expand, FileText, Film, ImageIcon, LoaderCircle, Music, Info, Pause, Play, AudioLines } from 'lucide-react';
 
 function sizeLabel(size) {
   if (size < 1024) return size + ' B';
@@ -162,79 +161,21 @@ function FileCard({ file, preview, onReady }) {
   );
 }
 
-export default function Delivery({
-  files,
-  preview,
-  onReady,
-  referenceVideo = null,
-  prepareAction = null,
-  disabled = false,
-}) {
+export default function Delivery({ files, preview, onReady }) {
   const [expanded, setExpanded] = useState(false);
-  const [viewStyle, setViewStyle] = useState('ab');
-  const [comparingRef, setComparingRef] = useState(false);
-
   const frames = files.filter((file) => file.frameTime != null);
   const items = files.filter((file) => file.frameTime == null);
-  const videoFiles = items.filter((file) => file.status === 'success' && file.preview === 'video');
-  const isMultiVideo = videoFiles.length >= 2;
-  const showMultiAb = isMultiVideo && viewStyle === 'ab';
-  const showSingleRefCompare = !isMultiVideo && videoFiles.length === 1 && comparingRef && referenceVideo?.preview;
 
   return (
     <>
-      {isMultiVideo && viewStyle === 'list' && (
-        <div className="abSwitchBanner">
-          <button type="button" className="fissionChip primary" onClick={() => setViewStyle('ab')}>
-            <Columns2 />
-            <span>切换到 A/B 同屏同步对比（{videoFiles.length} 个版本）</span>
-          </button>
-        </div>
-      )}
-      {showMultiAb && (
-        <ABVideoCompare
-          files={videoFiles}
-          referenceVideo={referenceVideo}
-          prepareAction={prepareAction}
-          disabled={disabled}
-          onReady={onReady}
-          closeLabel="独立列表"
-          onCloseReferenceCompare={() => setViewStyle('list')}
-        />
-      )}
-      {showSingleRefCompare && (
-        <ABVideoCompare
-          files={videoFiles}
-          referenceVideo={referenceVideo}
-          prepareAction={prepareAction}
-          disabled={disabled}
-          onReady={onReady}
-          defaultWithReference
-          closeLabel="返回单卡"
-          onCloseReferenceCompare={() => setComparingRef(false)}
-        />
-      )}
-      {items.map((file, index) => {
-        if ((showMultiAb || showSingleRefCompare) && file.status === 'success' && file.preview === 'video') {
-          return null;
-        }
-        return file.status === 'success' ? (
+      {items.map((file, index) =>
+        file.status === 'success' ? (
           <FileCard key={index + file.path} file={file} preview={preview} onReady={onReady} />
         ) : (
           <div className="deliveryFailure" role="status" key={index}>
             <CircleAlert />第 {index + 1} 个文件未交付 · {file.error}
           </div>
-        );
-      })}
-      {!isMultiVideo && videoFiles.length === 1 && (
-        <FissionQuickBar
-          file={videoFiles[0]}
-          referenceVideo={referenceVideo}
-          comparingRef={comparingRef}
-          setComparingRef={setComparingRef}
-          prepareAction={prepareAction}
-          disabled={disabled}
-        />
+        )
       )}
       {!!frames.length && (
         <details className="deliveryFrames" onToggle={(event) => setExpanded(event.currentTarget.open)}>

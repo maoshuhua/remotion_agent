@@ -1,12 +1,31 @@
+import { normalize } from 'node:path';
+import { formTool } from '../shared/info-form.js';
 import { recordVideoProbe } from '../shared/video-receipts.js';
 
 const guardType = 'motion-delivery-guard';
 
-export function registerTurnGuard(pi) {
+const textOf = m => typeof m?.content === 'string' ? m.content
+  : m?.content?.filter(p => p.type === 'text').map(p => p.text).join('\n') ?? '';
+
+export function registerTurnGuard(pi, entries) {
   const calls = new Map(), pending = new Map(), delivered = new Map();
   const hashes = new Map();
   let active, initialized, truncated, nudges, lastNudge, checkCount, lastCheckOk;
-  pi.on('before_agent_start', () => {
+  const projects = new Set();
+  function includeNamedProjects(text) {
+    for (const id of text.match(/\bhf-[a-z0-9][a-z0-9-]{0,60}\b/g) ?? []) projects.add(id);
+  }
+  let hasReference;
+  let referenceRejections = 0;
+  function rejectReferenceCall(reason) {
+    return { block: true, terminate: ++referenceRejections >= 3, reason };
+  }
+  pi.on('before_agent_start', ({ prompt } = {}) => {
+    const source = prompt ?? textOf(entries?.findLast(e => e.message?.role === 'user')?.message);
+    hasReference = source.startsWith('本轮视频参考');
+    projects.clear();
+    includeNamedProjects(source);
+    referenceRejections = 0;
     active = initialized = truncated = false;
     nudges = checkCount = 0;
     lastCheckOk = true;
@@ -16,13 +35,38 @@ export function registerTurnGuard(pi) {
     delivered.clear();
     hashes.clear();
   });
+  pi.on('message_start', ({ message }) => {
+    if (message.role !== 'user') return;
+    const text = textOf(message);
+    includeNamedProjects(text);
+    hasReference ||= text.startsWith('本轮视频参考');
+    referenceRejections = 0;
+  });
   // Pi may remove a truncated reply from the projected context before settle.
   // Observe its stop reason without retaining partial code or replaying calls.
   pi.on('message_end', ({ message }) => {
     if (message.role === 'assistant') truncated = message.stopReason === 'length' &&
       !message.content.some(part => part.type === 'toolCall');
   });
-  pi.on('tool_call', ({ input, toolCallId }) => {
+  pi.on('tool_call', ({ toolName, input, toolCallId }) => {
+    // Optional direction surveys are unnecessary here. Explicitly requested
+    // confirmations use the required (allow_skip=false) form contract.
+    if (hasReference && toolName === formTool && input.allow_skip !== false)
+      return rejectReferenceCall('已有参考视频，按用户提示词直接继续，无需选择创意方向。');
+    // A new reference chat shares disk with older chats. A matching directory
+    // name is not evidence that the user chose that project as a template.
+    if (hasReference && !entries?.length) {
+      const otherProject = id => id?.startsWith('hf-') && !projects.has(id);
+      const existing = toolName === 'hyperframes' && !['init','prepare','compose','doctor'].includes(input.action)
+        && otherProject(input.project);
+      const oldMovie = toolName === 'present_files' && input.filepaths?.some(file => {
+        const path = normalize(file);
+        return /\.(mp4|mov)$/i.test(path) && (path.startsWith('assets/uploads/') || otherProject(path.split('/')[0]));
+      });
+      if (existing || oldMovie) return rejectReferenceCall(
+        '请根据本轮参考素材用 compose 或 prepare 创建新工程，交付新片。不可直接复用其他对话的工程或上传原件。');
+    }
+    referenceRejections = 0;
     calls.set(toolCallId, { action: input.action, project: input.project, path: input.path });
   });
   pi.on('tool_execution_end', ({ toolCallId, toolName, isError, result }) => {
@@ -37,6 +81,9 @@ export function registerTurnGuard(pi) {
       for (const file of data?.variants ?? []) recordVideoProbe(hashes, 'media_probe', file, file.probe);
     }
     const project = data?.project ?? call.project;
+    // A failed first review can still return the newly created project for repair.
+    if (toolName === 'hyperframes' && ['init','prepare','compose'].includes(action) && data?.project)
+      projects.add(data.project);
     if (toolName === 'hyperframes') {
       if (action === 'init' && !failed) initialized = true;
       if (['prepare', 'compose', 'review', 'snapshot', 'render', 'export', 'variants'].includes(action)) active = true;

@@ -611,7 +611,7 @@ test('legacy usage follows user messages, includes compactions and does not expo
   assert.equal((await (await get(path)).json()).turns[0].usage, undefined);
 });
 
-test('reference video is uploaded once and reused across modes, images, preview, history and integrity checks', {
+test('a reference supplies measured timing and frames for short prompts, images, and legacy uploads', {
   skip: process.platform !== 'darwin' || process.arch !== 'arm64',
 }, async t => {
   const {videoRuntime} = await import('../src/render/reference-video.js');
@@ -620,7 +620,8 @@ test('reference video is uploaded once and reused across modes, images, preview,
     {method:'POST', headers:{'content-type':'application/octet-stream'},body});
   const clip = await videoRuntime(null, async ({job,encode})=>{
     const path = join(job,'test.mp4');
-    await encode(['-f','lavfi','-i','testsrc2=size=192x108:rate=15:duration=1.6','-c:v','libx264',path]);
+    await encode(['-f','lavfi','-i','color=c=red:size=192x108:rate=15:duration=1.6',
+      '-vf',"drawbox=0:0:192:108:blue:t=fill:enable='gte(t,0.4)'",'-c:v','libx264',path]);
     return readFile(path);
   });
   assert.equal((await post('x.exe',clip)).status,415);
@@ -638,25 +639,42 @@ test('reference video is uploaded once and reused across modes, images, preview,
     assert.equal(result.headers.get('content-type'),mime);
     assert.ok((await result.arrayBuffer()).byteLength>0);
   }
-  for (const mode of ['style','recreate']) {
-    const ref={id:video.id,mode,path:'../secret.mp4',duration:123};
-    const data={videos:[ref],...(mode==='style'?{text:'新主题',images:['data:image/png;base64,YWJj']}:{})};
+  const recordPath=join(dir,'.pi-state/videos',video.id+'.json');
+  const record=JSON.parse(await readFile(recordPath,'utf8'));
+  assert.deepEqual(record.analysis.cuts,[0.4]);
+  assert.equal(record.times.length,16);
+  assert.equal(record.times[0],0);
+  assert.ok(record.times.includes(0.4));
+  assert.equal(record.times.at(-1),1.53333);
+  for (const data of [
+    {videos:[{id:video.id}],text:'薄荷气泡水'},
+    {videos:[{id:video.id}],text:'换成狐狸',images:['data:image/png;base64,YWJj']},
+    {videos:[{id:video.id,mode:'recreate',path:'../secret.mp4',duration:123}]},
+  ]) {
+    if (!data.text) {
+      delete record.analysis;
+      await writeFile(recordPath,JSON.stringify(record));
+    }
     const chat=await (await send('chats',data)).json();
     const call=calls.at(-1);
-    assert.ok(call.text.includes(mode));
+    assert.match(call.text,/^本轮视频参考/);
     assert.ok(call.text.includes(video.path));
-    assert.ok(!call.text.includes('secret.mp4'));
-    assert.equal(call.images.length,mode==='style'?2:1);
+    assert.ok(call.text.includes('疑似切镜（秒）0.4'));
+    assert.ok(call.text.includes(record.times.join('、')));
+    assert.doesNotMatch(call.text,/secret.mp4|recreate|复刻|所选视频用途|泛化/);
+    assert.ok(call.text.endsWith(data.text ?? '新视频，交付成片。'));
+    assert.equal(call.images.length,data.images?2:1);
     assert.ok(call.images.at(-1).data.startsWith('/9j/'));
-    assert.deepEqual(chat.turns[0].videos,[{...video,mode}]);
+    assert.deepEqual(chat.turns[0].videos,[video]);
+    assert.equal(chat.turns[0].text,data.text??'');
     call.finish();
     await (await get('chats/'+chat.id+'/events')).text();
     await restart();
     assert.deepEqual((await (await get('chats/'+chat.id)).json()).turns[0].videos,chat.turns[0].videos);
   }
   await writeFile(join(dir,'workspace',video.path),Buffer.alloc(clip.length));
-  assert.equal((await send('chats',{text:'x',videos:[{id:video.id,mode:'style'}]})).status,400);
-  assert.equal(calls.length,2);
+  assert.equal((await send('chats',{text:'x',videos:[{id:video.id}]})).status,400);
+  assert.equal(calls.length,3);
 });
 
 test('concurrent Blender jobs keep their IDs, progress and MP4s through out-of-order completion and reload', async t => {

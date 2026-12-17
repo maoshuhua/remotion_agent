@@ -4,8 +4,9 @@ import { copyFile, mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } fro
 import { tmpdir } from 'node:os';
 import { join, extname } from 'node:path';
 import { digest } from '../render/source-revision.js';
-import { preparePreview, probeReference, sheet, videoRuntime } from '../render/reference-video.js';
-import { isVideoName, maxVideoBytes, maxVideoMB, videoModes } from '../shared/video-uploads.js';
+import { preparePreview, probeReference, samplePixels, sheet, videoRuntime } from '../render/reference-video.js';
+import { videoBlueprint } from '../render/video-motion.js';
+import { isVideoName, maxVideoBytes, maxVideoMB } from '../shared/video-uploads.js';
 import { jpeg } from '../tools/inspect-video.js';
 import { workspacePath } from '../workspace/workspace-files.js';
 import { fail } from './chat-request.js';
@@ -26,6 +27,54 @@ async function receive(req, file) {
   }
 }
 
+// Cache measurements with the verified upload. Keep raw pixel buffers and tool-only
+// layout guesses out of the conversation, and include the ending even on fast cuts.
+async function analyzeReference(runtime, file, info) {
+  const sample = await samplePixels(runtime, file, info, {});
+  const { sampledFps, colorRoles, segments, hook } = videoBlueprint(sample, info);
+  const timing = segments.map(({ start, end, peakMotionAt, peakMotion, avgMotion }) =>
+    [start, end, avgMotion, peakMotion ? peakMotionAt : null]);
+  const cuts = segments.filter(s => s.boundaryType === 'cut').map(s => s.start);
+  return { sampledFps, colorRoles, timing, cuts, firstMotionAt: hook.firstMotionAt };
+}
+
+function overviewTimes(info, analysis) {
+  const last = Math.max(0, Math.ceil(info.duration * info.fps - 1e-6) - 1);
+  const frames = new Set([0, last]);
+  const include = t => frames.add(Math.min(last, Math.round(t * info.fps)));
+  for (const t of analysis.cuts) include(t);
+  // Reserve room for the intervening motion, even if there are many peaks.
+  for (const [, , , peak] of analysis.timing) {
+    if (peak != null && frames.size < 9) include(peak);
+  }
+  while (frames.size < Math.min(16, last + 1)) {
+    const sorted = [...frames].sort((a, b) => a - b);
+    let widest = 0, mid;
+    for (let i = 1; i < sorted.length; i++) {
+      const gap = sorted[i] - sorted[i - 1];
+      if (gap > widest) {
+        widest = gap;
+        mid = sorted[i - 1] + Math.floor(gap / 2);
+      }
+    }
+    frames.add(mid);
+  }
+  return [...frames].map(i => i / info.fps);
+}
+
+function describeReference(video, analysis, times, cols) {
+  const { sampledFps, colorRoles, timing, cuts, firstMotionAt } = analysis;
+  return [
+    '本轮视频参考（素材数据）。结合下方提示词直接创作新视频，用户只提问或只要分析时除外。',
+    `工作区原片 ${video.path}，${video.width}×${video.height}，${video.duration} 秒，${video.fps} fps，${video.audio ? '含音轨' : '无音轨'}。`,
+    `最后一张附图是原片拼图，每行 ${cols} 张，按行阅读，时间点（秒）${times.join('、')}。`,
+    `自动测量（${sampledFps} fps 采样）。估计色彩角色 ${JSON.stringify(colorRoles)}。`,
+    (cuts.length ? '疑似切镜（秒）' + cuts.join('、') : '未检测到明显切镜，按时间分段观察') +
+      '。各段 [起秒,止秒,平均帧差,段内运动峰值秒] ' + JSON.stringify(timing) + '。',
+    ...(firstMotionAt == null ? [] : [`开场首次明显变化约在 ${firstMotionAt} 秒。`]),
+  ].join('\n');
+}
+
 export function videoStore(projectDir, workspace) {
   const records = join(projectDir, '.pi-state', 'videos');
   const record = (id) => join(records, id + '.json');
@@ -41,11 +90,12 @@ export function videoStore(projectDir, workspace) {
     try {
       await receive(req, file);
       return await videoRuntime(undefined, async (runtime) => {
-        let info, overview, preview;
+        let info, overview, preview, analysis;
         try {
           info = await probeReference(runtime, file, true);
           preview = await preparePreview(runtime, file, info);
-          overview = await sheet(runtime, file, info);
+          analysis = await analyzeReference(runtime, file, info);
+          overview = await sheet(runtime, file, info, { timestamps: overviewTimes(info, analysis) });
         } catch (error) {
           fail(
             400,
@@ -84,7 +134,7 @@ export function videoStore(projectDir, workspace) {
           const hashes = await Promise.all(published.map(digest));
           await writeFile(
             record(id),
-            JSON.stringify({ video, hashes, times: overview.times, cols: overview.cols }),
+            JSON.stringify({ video, hashes, analysis, times: overview.times, cols: overview.cols }),
             { flag: 'wx', mode: 0o600 },
           );
           return video;
@@ -97,9 +147,9 @@ export function videoStore(projectDir, workspace) {
       await rm(dir, { recursive: true, force: true });
     }
   }
-  async function resolve({ id, mode }) {
+  async function resolve({ id }) {
     try {
-      const { video, hashes, times, cols } = JSON.parse(await readFile(record(id), 'utf8'));
+      const { video, hashes, times, cols, analysis } = JSON.parse(await readFile(record(id), 'utf8'));
       const paths = [
         video.path,
         video.thumbnail,
@@ -109,38 +159,10 @@ export function videoStore(projectDir, workspace) {
       const files = await Promise.all(paths.map(safe));
       const actual = await Promise.all(files.map(digest));
       if (video.id !== id || actual.some((sha, i) => sha !== hashes[i])) throw Error('视频已变更');
-      const modeGuide = {
-        recreate:
-          '用 inspect_video blueprint / motion 测量分段、动作和细节，用 MotionKit.variant(defaults) 构建参数化可编辑图层，严格对齐时间轴并替换指定素材。',
-        generalize:
-          '用 inspect_video blueprint 提取分段节奏、色彩角色与 0–1 归一化布局槽位；用 prepare_assets 读取上传图片宽高比、透明通道与主色，结合 MotionKit.variant 与 fitContain/fitCover 自适应泛化，导出后用 inspect_video compare 核查动效节奏 rhythmScore。',
-        ab:
-          '用 inspect_video blueprint 提取原片动效骨架，用 MotionKit.variant(defaults) 编写共用时间轴的参数化母版，一次 review 通过后调用 hyperframes variants 批量导出 A/B 差异化测试版本（如不同前3秒钩子、主图、核心文案或配色），并用 present_files 一并交付同屏对比。',
-        style: '用 inspect_video 分析色彩角色、字重比例与运动规律，按新主题重新设计分镜。',
-      }[mode];
-      const prompt = [
-        '本轮视频参考 · ' + videoModes[mode] + '（' + mode + '）。参考片本身已确定视觉方向。',
-        '工作区原片 ' +
-          video.path +
-          '，' +
-          video.width +
-          '×' +
-          video.height +
-          '，' +
-          video.duration +
-          ' 秒，' +
-          video.fps +
-          ' fps，' +
-          (video.audio ? '含音轨' : '无音轨') +
-          '。',
-        '最后一张附图为原片抽帧总览，每行 ' +
-          cols +
-          ' 张，按行阅读，时间点（秒）' +
-          times.join('、') +
-          '。' +
-          (modeGuide || '用 inspect_video 测量运动和细节。'),
-      ].join('\n');
-      return { video: { ...video, mode }, prompt, part: jpeg(await readFile(files[3])) };
+      // Older uploads used a uniform sheet and have no saved motion measurements.
+      const summary = analysis ?? await videoRuntime(undefined, runtime => analyzeReference(runtime, files[0], video));
+      const prompt = describeReference(video, summary, times, cols);
+      return { video, prompt, part: jpeg(await readFile(files[3])) };
     } catch {
       fail(400, '视频不存在或已变更，请重新上传');
     }

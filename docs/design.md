@@ -8,7 +8,7 @@
 
 ### 1.1 项目定位
 
-Motion Agent 是面向 macOS Apple Silicon 本地环境的**端到端动效设计与视频制作智能体工作台**。它基于 **React 19 + Next.js 16** 构建 Web 交互界面，底层以 **Pi Coding Agent（`@earendil-works/pi-coding-agent`）** 作为智能体运行时，统一驱动 **HyperFrames（Web 2D 确定性渲染）**、**Blender（Python 3D 脚本建模与光影渲染）**、**FFmpeg/ffprobe（音视频分析与解码验收）** 与 **Seed Audio 1.5（多轨语音/配乐/音效生成）**，完成从需求澄清、参考视频逆向解构、代码创作、多维视觉自检到成片导出与 A/B 裂变对比的完整闭环。
+Motion Agent 是面向 macOS Apple Silicon 本地环境的**端到端动效设计与视频制作智能体工作台**。它基于 **React 19 + Next.js 16** 构建 Web 交互界面，底层以 **Pi Coding Agent（`@earendil-works/pi-coding-agent`）** 作为智能体运行时，统一驱动 **HyperFrames（Web 2D 确定性渲染）**、**Blender（Python 3D 脚本建模与光影渲染）**、**FFmpeg/ffprobe（音视频分析与解码验收）** 与 **Seed Audio 1.5（多轨语音/配乐/音效生成）**，完成从需求澄清、参考视频逆向解构、代码创作、多维视觉自检到成片导出与交付的流程。
 
 ### 1.2 核心设计原则
 
@@ -30,7 +30,7 @@ flowchart TB
     UI_Chat["对话视图 Transcript\n流式正文 · 折叠过程 · 用量明细"]
     UI_Composer["输入与控制 Composer\n素材上传 · 画幅时长 · InfoForm 问卷 · PlanPanel"]
     UI_Queue["队列与插话栏 QueueDock\n排队编辑/删除 · 一键 Steer 插话"]
-    UI_Delivery["交付与裂变对比 Delivery\n媒体卡片 · ABVideoCompare 双屏同步 · FissionQuickBar"]
+    UI_Delivery["成片交付 Delivery\n独立媒体卡片 · 播放与下载"]
     UI_Traj["轨迹观测视图 TrajectoryView\n三泳道时间轴 · 请求 TTFT · 多标签 Inspector"]
     CLI_Entry["命令行入口 src/cli.js"]
   end
@@ -86,7 +86,7 @@ flowchart TB
 
 | 目录 / 入口 | 核心模块 | 职责与架构边界 |
 |---|---|---|
-| [prompts/system.md](../prompts/system.md) | 系统提示词 | 定义角色、创意方向问卷准则、阶段调度、主动作视觉表达、2D/3D 制作与评审标准、参考视频复刻/泛化/A/B 裂变规范与预算上限 |
+| [prompts/system.md](../prompts/system.md) | 系统提示词 | 定义角色、创意方向问卷准则、阶段调度、主动作视觉表达、2D/3D 制作与评审标准、参考视频创作规则与预算上限 |
 | [server.js](../server.js) / [src/cli.js](../src/cli.js) | 进程启动入口 | `server.js` 在同一端口托管 Next.js 页面与 `/api/*` 接口并执行跨站请求拦截；`cli.js` 提供单轮无状态命令行执行 |
 | [src/agent/](../src/agent/) | `agent-session.js`、`model-config.js`、`plan-tracker.js`、`reasoning-stage.js` | Web 与 CLI 共用的 Pi 会话装配、OpenAI 兼容网关适配、Prompt Cache 优化、视觉上下文裁剪、计划追踪及按阶段动态调整推理强度 |
 | [src/http/](../src/http/) | `chat-api.js`、`chat-store.js`、`turn-events.js`、`trajectory.js`、`image-uploads.js`、`video-uploads.js`、`file-api.js` | Web 会话持久化、SSE 增量事件流、Queue/Steer 队列状态机、人工问卷暂停恢复、图片/视频预处理与 Range 文件服务、运行轨迹构建 |
@@ -95,7 +95,7 @@ flowchart TB
 | [src/tools/](../src/tools/) | `tool-registry.js`、`batch-files.js`、`audio-jobs.js`、`inspect-video.js`、`present-files.js`、`update-plan.js`、`generate-form-for-info-collection.js` | 统一组装 15 个工具（Web 模式 15 个，CLI 模式省略问卷共 14 个），封装后台音频并发去重与批量素材元数据探测 |
 | [src/workspace/](../src/workspace/) | `workspace-files.js`、`workspace-tools.js`、`local-environment.js` | `workspace/` 路径越界与链接拦截、跨会话同路径写互斥锁、Bash 输出截断及不泄露密钥的子进程纯净环境构造 |
 | [src/shared/](../src/shared/) | `plan.js`、`info-form.js`、`generation-args.js`、`image-uploads.js`、`video-uploads.js`、`concurrency.js` | 浏览器前端与 Node 服务端同构共用的参数常量、表单与计划校验纯函数、异步并发限流器 `limiter` / `mapLimit` |
-| [app/chat/](../app/chat/) & [app/styles/](../app/styles/) | `chat-workspace.jsx`、`use-chat.js`、`transcript.jsx`、`delivery.jsx`、`ab-video-compare.jsx`、`queue-dock.jsx`、`trajectory-*.jsx` | 客户端状态管理、SSE 增量消费、制作过程折叠日志、问卷分页卡片、双视频同步对比器、排队停靠栏与三泳道轨迹调试界面 |
+| [app/chat/](../app/chat/) & [app/styles/](../app/styles/) | `chat-workspace.jsx`、`use-chat.js`、`transcript.jsx`、`delivery.jsx`、`queue-dock.jsx`、`trajectory-*.jsx` | 客户端状态管理、SSE 增量消费、制作过程折叠日志、问卷分页卡片、成片播放与下载、排队停靠栏与三泳道轨迹调试界面 |
 
 ---
 
@@ -147,7 +147,7 @@ sequenceDiagram
 
 ---
 
-## 4. 双引擎动效制作、参考泛化与质检流水线
+## 4. 双引擎动效制作、参考创作与质检流水线
 
 ### 4.1 2D HyperFrames 渲染与版本门禁状态机
 
@@ -165,7 +165,7 @@ stateDiagram-v2
   AssessedPass --> VariantsExported: variants (1–4 组参数化隔离渲染 + media_probe + A/B 拼图)
   Reviewed --> VariantsExported: variants (附带 pass assessment)
   Exported --> Delivered: present_files (校验 approved SHA-256 与当前母版 revision)
-  VariantsExported --> Delivered: present_files (自动挂载 .json 变体标签与双屏对比)
+  VariantsExported --> Delivered: present_files (按顺序展示各版本的独立卡片)
 ```
 
 - **预算刚性约束**：系统提示词规定每轮每个视频最多调用 `3` 次 `check` 和 `3` 次 `snapshot`（`compose` 与 `review` 各计 1 次 `check` + 1 次 `snapshot`；`variants` 在已通过评审的母版上派生，不额外消耗 `review` 预算）。
@@ -181,18 +181,18 @@ stateDiagram-v2
 4. **连续试拍与正式采样细节帧（`preview_range`）**：选定机位并填写取舍理由 `choice`，渲染 2–4 秒（最多 360 帧，长边默认 768）的连续无声 `trial.mp4` 与带源时间码拼图；同时在 `detailFrame` 额外按**正式分辨率与正式采样数**渲染一张 `detail.png`，输出 `4×3` 分区曝光统计与前 8 盏活动光源快照。
 5. **风险评审与正式导出（`assess` → `render`）**：`assess` 除 8 维观察外强制核对 `detailFrame` 与最弱区域说明 `risk`（退回重拍默认锁定同一 `detailFrame` 并附旧细节图对比）。通过后 `render` 通过管道流式解析 `MOTION_FRAME=<n>` 向前端实时推送帧进度，输出经 `inspectMovie` 全解码核验的无声 H.264 MP4，原子写入 `<project>/assets/3d/<shot>-<renderJobId>.mp4`。
 
-### 4.3 参考视频解构、自适应泛化与 A/B 裂变架构
+### 4.3 根据视频和提示词创作
 
 ```mermaid
 flowchart LR
-  Ref["上传参考视频 MP4/MOV\n+ 替换图片素材"] --> Blueprint["inspect_video blueprint\n镜头分段 · 前3秒钩子 · colorRoles · 0–1 归一化槽位"]
-  Ref --> Assets["prepare_assets\n复制素材 + 提取 imageMeta\n(宽高比/orientation/hasAlpha/palette)"]
-  Blueprint & Assets --> Master["参数化母版工程\nMotionKit.variant(defaults)\n+ fitContain/fitCover/drawImageFit"]
-  Master --> Review["hyperframes review & assess"]
-  Review -->|"单版复刻 / 泛化"| Export["hyperframes export\n+ inspect_video compare (核查 rhythmScore)"]
-  Review -->|"A/B 裂变测试"| Variants["hyperframes variants (1–4 组)\n临时副本注入 variant.js -> check -> render -> probe\n输出对比拼图 & abComparison"]
-  Export --> SingleUI["单卡交付 + FissionQuickBar\n对比原片 · 换图泛化 · 改需求泛化 · 生成 A/B 版"]
-  Variants --> MultiUI["ABVideoCompare 同屏同步对比器\n双画面帧级联动 · 声道切换 · 选版继续迭代"]
+  Ref["上传 MP4 / MOV"] --> Analysis["采样 · 分段帧差 · 候选切镜 · 配色"]
+  Analysis --> Sheet["缓存测量摘要及带时间索引的关键帧拼图"]
+  Sheet --> Chat["按 ID 校验素材"]
+  Prompt["提示词与可选图片"] --> Chat
+  Chat --> Make["结合参考动作与新内容创建工程"]
+  Make --> Review["检查构图、动作和指定改动"]
+  Review --> Export["导出与解码验收"]
+  Export --> UI["present_files 独立媒体卡片"]
 ```
 
 - **有界像素采样分析**：[`reference-video.js`](../src/render/reference-video.js) 将任意分辨率与时长的原片投射到最多 `480` 帧、最高 `60 fps` 的 `160×90` RGB24 内存缓冲区，使颜色聚类、连通域追踪（`backdrop` / `hero` / `banner` / `badge` / `card` 五类归一化槽位）、前 3 秒钩子能量评级和双视频平滑帧差余弦相似度（`rhythmScore`）在常数级内存与秒级耗时内完成。
@@ -222,7 +222,7 @@ flowchart LR
 | `POST /api/chats/:id/queue` | 管理排队消息 | 支持 `edit`、`remove`、`steer`（单条立即插话/发送）、`steerAll`（全部插话），详见[排队与插话说明](queue-steer.md) |
 | `GET /api/chats/:id/trajectory` | 获取会话全链路运行轨迹 | 合并历史 `entries` 与实时 `liveTrajectory`（TTFT、流式思考、压缩、重试、帧进度），递归脱敏密钥，详见[轨迹文档](trajectory.md) |
 | `POST /api/images` | 上传参考原图（`octet-stream`） | 单张 ≤ 30 MiB、≤ 67,108,864 像素，macOS `sips` 解码生成 ≤ 512 KiB 预览并记录双文件 SHA-256 |
-| `POST /api/videos` | 上传参考视频（`octet-stream`） | 单片 ≤ 200 MB、1–360 秒，生成 720p H.264 代理预览、封面与 16 帧总览拼图并记录四文件 SHA-256 |
+| `POST /api/videos` | 上传参考视频（`octet-stream`） | 单片 ≤ 200 MB、1–360 秒，生成 720p H.264 代理预览、封面、节奏分析与最多 16 帧的总览拼图并记录四文件 SHA-256 |
 | `GET / HEAD /api/files` | 工作区目录浏览、预览与下载 | 支持单区间 `Range`（`206`/`416`）；`preview=1` 仅放行音视频与光栅图，禁止 HTML/SVG 内联 |
 
 ### 5.2 状态同步、排队插话与轨迹观测
@@ -309,7 +309,7 @@ remotion_agent/
   - [`generate_audio` 与 `await_audio` 音频生成和收取](tools/generate-audio.md)
   - [`generate_form_for_info_collection` 人工选择与确认](tools/generate-form-for-info-collection.md)
   - [`update_plan` 计划追踪与动态推理分级](tools/update-plan.md)
-  - [`present_files` 文件交付与 A/B 同屏对比](tools/present-files.md)
+  - [`present_files` 文件交付](tools/present-files.md)
 - **工作台交互与可观测性**
   - [运行中消息排队与插话引导（Queue & Steer）](queue-steer.md)
   - [运行轨迹观测与调试（Trajectory Inspector）](trajectory.md)

@@ -40,14 +40,9 @@ export async function createChatApi(projectDir, createSession = createPiAgent) {
   }
 
   function formatPrompt(turn, materials) {
-    const videoMode = turn.videos?.[0]?.mode;
-    const defaultVideoText =
-      videoMode === 'ab'
-        ? '基于参考视频构建参数化动效母版，结合上传素材裂变生成 A/B 两个差异化测试版本并一并交付同屏对比。'
-        : videoMode === 'generalize'
-          ? '继承参考视频的分镜节奏与动效骨架，结合上传图片与需求完成自适应泛化复刻并交付成片。'
-          : '按所选视频用途直接制作可编辑动效并交付成片。';
-    const prompt = turn.text || (turn.videos ? defaultVideoText : '请分析这些图片。');
+    const prompt = turn.text || (turn.videos?.length
+      ? '结合参考视频和本轮素材，自主构思并制作一支新视频，交付成片。'
+      : '请分析这些图片。');
     const references = materials.paths.length
       ? [
           '本轮图片素材：附图按编号排列，可直接查看。以下是制作时使用的工作区原图路径。',
@@ -56,7 +51,7 @@ export async function createChatApi(projectDir, createSession = createPiAgent) {
           '',
         ].join('\n')
       : '';
-    return references + (materials.videoPrompt ?? '') + prompt;
+    return (materials.videoPrompt ?? '') + references + prompt;
   }
 
   async function resolveTurnMaterials(turn) {

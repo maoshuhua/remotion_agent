@@ -78,7 +78,7 @@ function TextBlock({ text }) {
   );
 }
 
-export default function Transcript({ chat, busy, send, edit, prepareAction, preview, openTrajectory }) {
+export default function Transcript({ chat, busy, send, edit, preview, openTrajectory }) {
   const list = useRef(null),
     stick = useRef(true);
   const [down, setDown] = useState(false);
@@ -108,8 +108,6 @@ export default function Transcript({ chat, busy, send, edit, prepareAction, prev
           {chat.turns.map((turn, i) => {
             const { sections, answer, deliveries, delivered } = turnView(turn);
             const running = turn.status === 'running';
-            const referenceVideo =
-              turn.videos?.[0] ?? chat.turns.slice(0, i).findLast((t) => t.videos?.length)?.videos?.[0] ?? null;
             return (
               <article key={i}>
                 <div className="question">
@@ -191,9 +189,6 @@ export default function Transcript({ chat, busy, send, edit, prepareAction, prev
                     <Delivery
                       key={k}
                       files={files}
-                      referenceVideo={referenceVideo}
-                      prepareAction={prepareAction}
-                      disabled={busy}
                       preview={preview}
                       onReady={() => {
                         if (stick.current) scroll();

@@ -1,3 +1,4 @@
+import { isVideoAttachment } from '../../src/shared/video-uploads';
 import { Attachments, UploadMenu } from './image-uploads';
 import { ArrowUp, CornerDownLeft, X, Square, LoaderCircle, ListChecks, ListPlus } from 'lucide-react';
 import VideoSettings from './video-settings';
@@ -8,7 +9,7 @@ import IconButton from './icon-button';
 import QueueDock from './queue-dock';
 
 export default function Composer({
-  effort, setEffort, generationArgs, setGenerationArgs, planView, error, setError, attachments, setVideoMode, setModal, remove, retry, editor, chat, input, posting,
+  effort, setEffort, generationArgs, setGenerationArgs, planView, error, setError, attachments, setModal, remove, retry, editor, chat, input, posting,
   setInput, attach, enterSends, busyEnter = 'queue', send, updateQueue, uploader, uploading, config, setMenu, menu,
   running, stopping, stop, busy, loading, card, respond, compact = false,
 }) {
@@ -21,22 +22,15 @@ export default function Composer({
   const altBusyLabel = altMode === 'steer' ? '插话发送' : '排队发送';
   const submitDisabled = posting || loading || !!card || uploading || !hasDraft;
 
-  const activeVideoMode = attachments.find((a) => a.mode)?.mode;
-  const placeholder = activeVideoMode === 'ab'
-    ? '上传产品图或输入主题要求，一次裂变 A/B 双版本同屏对比（如：前3秒钩子、主图、文案或配色对比）…'
-    : activeVideoMode === 'generalize'
-      ? '上传替换图片或输入新品牌、卖点文案、目标比例，按原片动效自适应泛化…'
-      : activeVideoMode === 'style'
-        ? '想用这种风格做什么主题？'
-        : activeVideoMode
-          ? '描述要替换的文字、品牌或素材（也可直接发送按原片构建参数化复刻）…'
-          : canSteerQueue
-            ? 'Cmd/Ctrl+Enter 插话发送全部排队消息，或输入新消息追加…'
-            : running
-              ? `生成中，输入消息可${primaryBusyLabel}（⌘/Ctrl+Enter ${altBusyLabel}）…`
-              : chat
-                ? '继续对话…'
-                : '描述你的想法，或上传图片、参考视频…';
+  const placeholder = attachments.some(isVideoAttachment)
+    ? '描述你想生成的新视频，例如「用这个节奏做一支咖啡新品广告」…'
+    : canSteerQueue
+      ? 'Cmd/Ctrl+Enter 插话发送全部排队消息，或输入新消息追加…'
+      : running
+        ? `生成中，输入消息可${primaryBusyLabel}（⌘/Ctrl+Enter ${altBusyLabel}）…`
+        : chat
+          ? '继续对话…'
+          : '描述你的想法，或上传图片、参考视频…';
 
   return (
     <div className="composerBlock">
@@ -59,7 +53,7 @@ export default function Composer({
         />
       )}
       <div className="composer" hidden={!!card}>
-        <Attachments {...{ attachments, setVideoMode, setModal, remove, retry, posting }} />
+        <Attachments {...{ attachments, setModal, remove, retry, posting }} />
         <textarea
           ref={editor}
           rows={1}

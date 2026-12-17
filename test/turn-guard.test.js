@@ -3,17 +3,19 @@ import test from 'node:test';
 import { registerTurnGuard } from '../src/agent/turn-guard.js';
 import { reviewTimes } from '../src/render/frame-review.js';
 
-function fixture() {
+function fixture(prompt = '请制作一支广告视频') {
   const handlers = {};
   registerTurnGuard({on(name, fn) { handlers[name] = fn; }});
-  handlers.before_agent_start();
+  handlers.before_agent_start({prompt});
   let id = 0;
   return {
     send(toolName, input, details = {}, isError = false) {
       const toolCallId = String(++id);
-      handlers.tool_call({toolName, input, toolCallId});
+      const blocked = handlers.tool_call({toolName, input, toolCallId});
+      if (blocked) return blocked;
       handlers.tool_execution_end({toolCallId, toolName, result:{details}, isError});
     },
+    steer(content) { handlers.message_start({message:{role:'user',content:[{type:'text',text:content}]}}); },
     settle() { return handlers.agent_before_settle({outcome:'completed',entries:[],
       context:{llmMessages:[{role:'assistant',stopReason:'stop'}]}})?.entries[0].content; },
   };
@@ -41,6 +43,23 @@ test('opening times adapt to short videos, keep 16-frame sheets bounded and pres
   assert.equal(timestamps[0],1);
 });
 
+test('a reference with a short topic skips optional direction surveys and receives delivery recovery', () => {
+  const prompt = '本轮视频参考（素材数据）。\n原片信息\n\n薄荷气泡水';
+  const form = 'generate_form_for_info_collection';
+  const f = fixture(prompt);
+  assert.equal(f.send(form, {allow_skip:true}).block, true);
+  assert.equal(f.send(form, {allow_skip:false}), undefined);
+  f.send('hyperframes', {action:'prepare'}, {project:'hf-test'});
+  assert.match(f.settle(), /尚未通过/);
+  const analysis = fixture(prompt.replace('薄荷气泡水','只分析转场'));
+  analysis.send('inspect_video', {action:'motion'});
+  assert.equal(analysis.settle(),undefined);
+  const ongoing = fixture();
+  assert.equal(ongoing.send(form, {allow_skip:true}), undefined);
+  ongoing.steer(prompt);
+  assert.equal(ongoing.send(form, {}).block, true);
+});
+
 test('a verified rename of the same export satisfies delivery, a different MP4 does not', () => {
   const sha256 = 'a'.repeat(64);
   for (const identical of [true, false]) {
@@ -52,6 +71,21 @@ test('a verified rename of the same export satisfies delivery, a different MP4 d
     if (identical) assert.equal(f.settle(),undefined);
     else assert.match(f.settle(),/render\.mp4/);
   }
+});
+
+test('a new reference job cannot substitute a similarly named project or the uploaded clip', () => {
+  const f = fixture('本轮视频参考\n\n月升');
+  const review = project => f.send('hyperframes',{action:'review',project});
+  assert.equal(review('hf-moon-old').block, true);
+  for (const path of ['assets/uploads/ref.mov','assets/uploads/.previews/ref.mp4','./hf-moon-old/out/old.mp4'])
+    assert.equal(fixture('本轮视频参考\n\n月升').send('present_files',{filepaths:[path]}).block,true);
+  assert.equal(review('hf-moon-old').terminate,false);
+  assert.equal(review('hf-moon-old').terminate,true);
+  f.steer('重新开始');
+  f.send('hyperframes',{action:'compose',project:'moon'},{project:'hf-moon-new'},true);
+  assert.equal(review('hf-moon-new'),undefined);
+  f.steer('改用我指定的 hf-moon-old 工程');
+  assert.equal(review('hf-moon-old'),undefined);
 });
 
 test('a checked copy satisfies only its own variant, including when the bytes coincide', () => {

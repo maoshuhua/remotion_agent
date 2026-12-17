@@ -10,7 +10,7 @@ export const inspectVideo = (root) => ({
   name: 'inspect_video',
   label: '分析参考视频',
   description:
-    '工作区 MP4/MOV。blueprint 提取复刻与泛化结构蓝图（分段节奏、前3秒钩子、色彩角色、0-1归一化布局槽位与关键帧拼图）；overview 总览，frames 传 timestamps 秒或 start/end/count 看连续帧，motion 测量近色区域位置大小、调色板和突变点，cuts/palette/audio 为切点候选、主色、声音能量，probe 为规格。compare 传 path 原片（或版本A）与 target 成片（或版本B），并排核查拼图、像素差异、动效节奏相似度 rhythmScore 及前3秒差异。所有时间为秒。',
+    '工作区 MP4/MOV。blueprint 提取参考片的结构（分段节奏、前3秒钩子、色彩角色、0-1归一化布局槽位与关键帧拼图）；overview 总览，frames 传 timestamps 秒或 start/end/count 看连续帧，motion 测量近色区域位置大小、调色板和突变点，cuts/palette/audio 为切点候选、主色、声音能量，probe 为规格。compare 传 path 原片（或版本A）与 target 成片（或版本B），并排核查拼图、像素差异、动效节奏相似度 rhythmScore 及前3秒差异。所有时间为秒。',
   parameters: Type.Object(
     {
       action: Type.Union(actions.map((a) => Type.Literal(a))),
@@ -62,7 +62,7 @@ export const inspectVideo = (root) => ({
           const b = await samplePixels(runtime, target, other, range, 'other');
           const compared = compareMotion(a, b);
           details.note =
-            '先原片后成片。worst 为共同时间范围内 [秒,缩小画面 RGB 平均绝对差]；generalization.rhythmScore (0–1) 衡量动效节奏对齐度（换图/改色泛化时仍应高），openingDiff 为前3秒差异（A/B 测试变体应有可辨识差异）。';
+            '先原片后成片。worst 为共同时间范围内 [秒,缩小画面 RGB 平均绝对差]；generalization.rhythmScore (0–1) 衡量动效节奏对齐度（仅在需要对齐时间轴时参考），openingDiff 为前3秒差异（A/B 测试变体应有可辨识差异）。';
           details.worst = compared.worst;
           details.generalization = compared.generalization;
           break;

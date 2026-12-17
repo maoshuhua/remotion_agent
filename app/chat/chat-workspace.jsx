@@ -13,7 +13,7 @@ import useChat from './use-chat';
 export default function ChatWorkspace() {
   const { sidebar, header, composer, dialogs, workspace } = useChat();
   const { collapsed, mobile, setMobile, setDrag, attach, drag, chat, loading, id, busy, send,
-    setModal, edit, prepareAction, viewMode, inspectTarget, openTrajectory, clearInspectTarget,
+    setModal, edit, viewMode, inspectTarget, openTrajectory, clearInspectTarget,
   } = workspace;
   const inTrajectory = Boolean(chat && !loading && viewMode === 'trajectory');
   const previewMedia = (url, name, kind = 'image') => setModal({ kind, url, name });
@@ -66,7 +66,6 @@ export default function ChatWorkspace() {
                 send={send}
                 preview={previewMedia}
                 edit={edit}
-                prepareAction={prepareAction}
                 openTrajectory={openTrajectory}
               />
             )
@@ -74,7 +73,7 @@ export default function ChatWorkspace() {
             <div className="hero">
               <Ribbon />
               <h1>今天，想创作什么？</h1>
-              <p>和 Motion Agent 一起构思分镜、复刻视频、设计动效</p>
+              <p>描述你想做的视频，也可以上传一段视频作为参考</p>
             </div>
           )}
           {(!inTrajectory || composer.card) && <Composer {...composer} compact={inTrajectory} />}

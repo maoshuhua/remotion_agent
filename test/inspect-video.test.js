@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { isVideoAttachment } from '../src/shared/video-uploads.js';
 import { parseTurn } from '../src/http/chat-request.js';
 import { inspectVideo } from '../src/tools/inspect-video.js';
 import { videoRuntime } from '../src/render/reference-video.js';
@@ -8,15 +9,23 @@ import { videoRuntime } from '../src/render/reference-video.js';
 const available = process.platform === 'darwin' && process.arch === 'arm64';
 const id = 'b3201815-0b5f-480d-8d94-028442b230e7';
 
-test('video references require a valid ID, one explicit mode, and a vision model', () => {
+test('video attachments remain distinguishable during upload, retry and history edits', () => {
+  for (const item of [{file:{name:'test.MOV'}}, {file:{name:'a.mp4'},error:'retry'}, {id,name:'a.MP4'},
+    {id,name:'legacy.mov',mode:'recreate'}]) assert.equal(isVideoAttachment(item), true);
+  for (const item of [{name:'a.mp4.png'}, {file:{name:'a.jpg'}}, 'data:image/png;base64,YWJj'])
+    assert.equal(isVideoAttachment(item), false);
+});
+
+test('one verified video ID suffices, legacy modes cannot override the prompt', () => {
   const parse = (videos, vision = true) => parseTurn({ text: 'x', videos }, { vision });
-  const ref = { id, mode: 'style' };
+  const ref = { id };
+  assert.deepEqual(parse([ref]).videos, [ref]);
   for (const videos of [
     null,
     {},
     [null],
     [{}],
-    [{ id }],
+    [{ id, mode: null }],
     [{ ...ref, id: '../src' }],
     [{ id, mode: 'toString' }],
     [ref, ref],
@@ -24,7 +33,7 @@ test('video references require a valid ID, one explicit mode, and a vision model
     assert.throws(() => parse(videos), { status: 400 });
   assert.throws(() => parse([ref], false), { status: 400 });
   for (const mode of ['recreate', 'generalize', 'ab', 'style']) {
-    assert.deepEqual(parseTurn({ videos: [{ id, mode }] }, { vision: true }).videos, [{ id, mode }]);
+    assert.deepEqual(parse([{ id, mode, path: "../bad.mov" }]).videos, [ref]);
   }
 });
 

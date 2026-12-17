@@ -444,22 +444,6 @@ footer {
   vertical-align: bottom;
   font-weight: 500;
 }
-.referenceModes {
-  gap: 2px;
-  flex-wrap: wrap;
-}
-.referenceModes button {
-  font-size: 12px;
-  padding: 4px 7px;
-  border-radius: 7px;
-  color: var(--sub);
-  white-space: nowrap;
-}
-.referenceModes button[aria-pressed=true] {
-  color: var(--violet);
-  background: var(--lilac);
-  font-weight: 600;
-}
 
 /* DeepSeek Harness-style QueueDock attached above Composer */
 .queueDock {

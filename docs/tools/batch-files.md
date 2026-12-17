@@ -16,7 +16,7 @@
 
 ## `prepare_assets` 素材探测与图片视觉元数据
 
-`prepare_assets` 在隔离渲染运行时中调用 `ffprobe` 与 `ffmpeg` 检查工作区内的上传原图、音频或视频，按输入顺序返回每项的 `size`、`streams`、`format`，并对常见光栅图片（PNG、JPG/JPEG、WebP、GIF、BMP、TIF/TIFF）额外提取 `imageMeta`，供模型在[泛化复刻与 A/B 裂变](inspect-video.md)中安全适配画幅与配色：
+`prepare_assets` 在隔离渲染运行时中调用 `ffprobe` 与 `ffmpeg` 检查工作区内的上传原图、音频或视频，按输入顺序返回每项的 `size`、`streams`、`format`，并对常见光栅图片（PNG、JPG/JPEG、WebP、GIF、BMP、TIF/TIFF）额外提取 `imageMeta`，供模型在[根据参考视频创作](inspect-video.md)中安全适配画幅与配色：
 
 ```json
 [
